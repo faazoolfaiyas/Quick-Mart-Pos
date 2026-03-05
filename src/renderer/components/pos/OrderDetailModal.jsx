@@ -2,8 +2,10 @@ import React from 'react';
 import { X, Printer, Calendar, CreditCard, User, Bike, ShoppingBag, Globe, Package, MapPin, Phone } from 'lucide-react';
 import Button from '../ui/Button';
 import { printReceipt } from '../../utils/ReceiptPrinter';
+import { useSettings } from '../../context/SettingsContext';
 
 const OrderDetailModal = ({ isOpen, onClose, order, currencySymbol = '$' }) => {
+    const { stores, storeSettings } = useSettings();
     if (!isOpen || !order) return null;
 
     let originalSubtotal = 0;
@@ -173,7 +175,15 @@ const OrderDetailModal = ({ isOpen, onClose, order, currencySymbol = '$' }) => {
                     <Button variant="ghost" className="text-gray-500 hover:text-gray-700" onClick={onClose}>
                         Close
                     </Button>
-                    <Button onClick={() => printReceipt(order, currencySymbol)} className="bg-gray-900 text-white hover:bg-black shadow-lg shadow-gray-200 hover:shadow-xl transition-all">
+                    <Button onClick={() => {
+                        const store = stores.find(s => s.id === order.storeId);
+                        const storeConfig = {
+                            name: store?.name || storeSettings?.storeName,
+                            address: store?.address || storeSettings?.address,
+                            phone: store?.phone || storeSettings?.phone
+                        };
+                        printReceipt(order, currencySymbol, storeConfig);
+                    }} className="bg-gray-900 text-white hover:bg-black shadow-lg shadow-gray-200 hover:shadow-xl transition-all">
                         <Printer size={18} className="mr-2" />
                         Print Thermal Receipt
                     </Button>

@@ -12,6 +12,7 @@
   "author": "Antigravity",
   "license": "ISC",
   "dependencies": {
+    "@supabase/supabase-js": "^2.98.0",
     "better-sqlite3": "^11.8.1",
     "firebase": "^11.3.0",
     "framer-motion": "^12.34.2",
@@ -21,12 +22,14 @@
     "react": "^19.0.0",
     "react-barcode": "^1.6.1",
     "react-dom": "^19.0.0",
+    "react-is": "^19.2.4",
     "recharts": "^3.7.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "concurrently": "^9.1.2",
+    "dotenv": "^17.3.1",
     "electron": "^34.1.1",
     "electron-builder": "^25.1.8",
     "electron-squirrel-startup": "^1.0.1",

@@ -10,7 +10,7 @@ import { useSettings } from '../../context/SettingsContext';
 
 const OrderHistoryModal = ({ isOpen, onClose, onEditOrder, currencySymbol = '$' }) => {
     const { success, error } = useToast();
-    const { stores } = useSettings();
+    const { stores, storeSettings } = useSettings();
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedOrder, setSelectedOrder] = useState(null);
@@ -313,7 +313,16 @@ const OrderHistoryModal = ({ isOpen, onClose, onEditOrder, currencySymbol = '$' 
                                                     <Edit size={16} />
                                                 </button>
                                                 <button
-                                                    onClick={(e) => { e.stopPropagation(); printReceipt(order, currencySymbol); }}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        const store = stores.find(s => s.id === order.storeId);
+                                                        const storeConfig = {
+                                                            name: store?.name || storeSettings?.storeName,
+                                                            address: store?.address || storeSettings?.address,
+                                                            phone: store?.phone || storeSettings?.phone
+                                                        };
+                                                        printReceipt(order, currencySymbol, storeConfig);
+                                                    }}
                                                     className="p-1.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
                                                     title="Print Receipt"
                                                 >

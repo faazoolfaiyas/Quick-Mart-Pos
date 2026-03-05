@@ -1,4 +1,4 @@
-export const printReceipt = (order, currencySymbol = '$') => {
+export const printReceipt = (order, currencySymbol = '$', storeConfig = {}) => {
     // Ensure accurate change calculation
     const paid = Number(order.amountPaid || order.total);
     const total = Number(order.total);
@@ -10,6 +10,11 @@ export const printReceipt = (order, currencySymbol = '$') => {
     let totalItemDiscount = 0;
 
     const format = (val) => Number.isInteger(Number(val)) ? val : Number(val).toFixed(2);
+
+    // Store Info Fallbacks
+    const storeName = storeConfig.name || storeConfig.storeName || 'Quick Mart POS';
+    const storeAddress = storeConfig.address || '';
+    const storePhone = storeConfig.phone ? `Tel: ${storeConfig.phone}` : '';
 
     const receiptContent = `
         <!DOCTYPE html>
@@ -104,9 +109,9 @@ export const printReceipt = (order, currencySymbol = '$') => {
         </head>
         <body>
             <div class="header">
-                <div class="brand">Quick Mart</div>
-                <div class="address">123 Market Street, Main District</div>
-                <div class="address">Tel: +94 11 234 5678</div>
+                <div class="brand">${storeName}</div>
+                ${storeAddress ? `<div class="address">${storeAddress}</div>` : ''}
+                ${storePhone ? `<div class="address">${storePhone}</div>` : ''}
             </div>
             
             <div class="meta-group">

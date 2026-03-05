@@ -33,19 +33,19 @@ export const SettingsProvider = ({ children }) => {
 
         const storesRef = collection(db, "stores");
         const q = query(storesRef, orderBy("name", "asc"));
-        
+
         const unsubscribeStores = onSnapshot(q, (snapshot) => {
             const storesData = snapshot.docs.map(doc => ({
                 id: doc.id,
                 ...doc.data()
             }));
             setStores(storesData);
-            
+
             // Auto-select first store if none is selected
             if (storesData.length > 0) {
                 setActiveStoreId(prev => prev || storesData[0].id);
             }
-            
+
             setLoading(false);
         }, (err) => {
             console.error("Error fetching stores:", err);

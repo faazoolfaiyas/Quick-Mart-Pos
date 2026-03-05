@@ -12,7 +12,7 @@ import { useToast } from '../../context/ToastContext';
 
 export default function StockInsights({ onBack }) {
     const { currencySymbol } = useSettings();
-    const { success, error: showError } = useToast();   
+    const { success, error: showError } = useToast();
     const [loading, setLoading] = useState(true);
 
     // Modals state

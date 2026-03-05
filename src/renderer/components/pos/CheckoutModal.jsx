@@ -10,9 +10,17 @@ import { printReceipt } from '../../utils/ReceiptPrinter';
 
 const CheckoutModal = ({ isOpen, onClose, cart, total, discount, orderType, onOrderComplete, editingOrderId, customOrderId, currencySymbol = '$', referenceId, activeStoreId }) => {
     const { success, error } = useToast();
-    const { stores } = useSettings();
+    const { stores, storeSettings } = useSettings();
     const activeStore = stores?.find(s => s.id === activeStoreId);
     const activeStoreName = activeStore?.name || null;
+
+    // Define the storeConfig to pass to the receipt printer
+    const storeConfig = {
+        name: activeStore?.name || storeSettings?.storeName,
+        address: activeStore?.address || storeSettings?.address,
+        phone: activeStore?.phone || storeSettings?.phone
+    };
+
     const [loading, setLoading] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState('cash'); // cash, card
     const [amountPaid, setAmountPaid] = useState('');
@@ -219,7 +227,9 @@ const CheckoutModal = ({ isOpen, onClose, cart, total, discount, orderType, onOr
 
             // Auto-print receipt
             try {
-                if (result) printReceipt(result, currencySymbol);
+                if (result) {
+                    printReceipt(result, currencySymbol, storeConfig);
+                }
             } catch (printErr) {
                 console.error("Auto-print failed:", printErr);
             }
