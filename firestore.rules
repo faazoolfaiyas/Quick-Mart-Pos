@@ -1,0 +1,107 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper function to check if user is accessing their own document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Helper function to validate user data structure
+    function isValidUserData() {
+      let incomingData = request.resource.data;
+      return incomingData.keys().hasAll(['uid', 'name', 'email', 'storeName', 'role', 'createdAt'])
+        && incomingData.uid == request.auth.uid
+        && incomingData.role == 'cashier'; // Strict role enforcement on creation
+    }
+
+    // Connect to the 'users' collection
+    match /users/{userId} {
+      // Allow read: If user is owner
+      allow read: if isOwner(userId);
+
+      // Allow create: If user is authenticated, ID matches, and data is valid
+      allow create: if isOwner(userId) && isValidUserData();
+
+      // Allow update: If user is owner (prevent changing role or sensitive fields if needed)
+      // For now, allow basic updates by owner
+      allow update: if isOwner(userId);
+
+      // Deny delete: Users shouldn't be able to delete their account directly via client to prevent data loss or accidental deletion logic
+      // This should be done via Cloud Functions or Admin SDK
+      allow delete: if false;
+    }
+
+    // Allow Safe Email Lookup
+    // Anyone can read a specific email document to check existence
+    // But CANNOT list all emails
+    match /taken_emails/{email} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if true; // Allow creation during registration
+    }
+
+    // --- Core Business Data Rules ---
+    // Accessible by any authenticated staff member for now.
+    // Future: Add role-based checks (e.g. allow write: if request.auth.token.role == 'admin')
+
+    match /products/{productId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /categories/{categoryId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /sizes/{sizeId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /suppliers/{supplierId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /orders/{orderId} {
+      allow read, create, delete: if isAuthenticated();
+      // Allow updates (e.g. for potential status changes or corrections)
+      allow update: if isAuthenticated(); 
+    }
+
+    match /settings/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    
+    match /held_orders/{orderId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /counters/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Stock Batches (subcollection under products)
+    match /products/{productId}/Stock_Batches/{batchId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Wildcard rules to support collectionGroup queries on Stock_Batches
+    match /{path=**}/Stock_Batches/{batchId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /stores/{storeId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Default deny for all other collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

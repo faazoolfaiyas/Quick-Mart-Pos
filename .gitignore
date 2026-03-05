@@ -1,0 +1,24 @@
+# Node
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Mac
+.DS_Store
+
+# Windows
+Thumbs.db
+
+# Electron
+dist/
+release/
+
+# Environment
+.env
+.env.local
+
+# Build/Logs
+build_error.txt
+debug.txt
+deploy_log.txt
+*.log
