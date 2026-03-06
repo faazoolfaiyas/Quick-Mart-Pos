@@ -133,9 +133,9 @@ const Home = () => {
             <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
 
             {/* Main Content Area */}
-            <main className="flex-1 p-8 relative flex flex-col overflow-hidden">
+            <main className="flex-1 p-3 md:p-8 relative flex flex-col overflow-hidden pb-16 md:pb-0">
                 {/* Header / Top Bar */}
-                <header className="mb-4 flex justify-between items-center h-16 w-full">
+                <header className="mb-4 flex flex-wrap justify-between items-center gap-2 w-full md:h-16">
                     {activeTab === 'stock-insights' ? (
                         <div className="flex items-center gap-4 shrink-0">
                             <button
@@ -196,7 +196,8 @@ const Home = () => {
                         </div>
                     )}
 
-                    <div className="flex items-center gap-4 shrink-0">
+
+                    <div className="hidden md:flex items-center gap-4 shrink-0">
                         {/* Order Actions & Type Selector (Only for POS) */}
                         {activeTab === 'billing' && (
                             <div className="flex items-center gap-4 mr-4">

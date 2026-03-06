@@ -19,6 +19,10 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
     const [selectedCategory, setSelectedCategory] = useState('All');
     const [activeBatches, setActiveBatches] = useState([]);
     const [sizePickerTarget, setSizePickerTarget] = useState(null); // { product, sizes, batches }
+    // Mobile cart drawer state
+    const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
+    // Mobile-only search state
+    const [mobileSearch, setMobileSearch] = useState('');
 
     // Compute products with their active batches and correct aggregate stock/price
     const posProducts = React.useMemo(() => {
@@ -443,18 +447,33 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
         return () => unsubscribe();
     }, []);
 
+    const mobileSearchTerm = mobileSearch || searchTerm;
+
     const filteredProducts = posProducts.filter(product => {
-        const matchesSearch = product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (product.master_barcode && product.master_barcode.includes(searchTerm)) ||
-            (product.barcode && product.barcode.includes(searchTerm));
+        const matchesSearch = product.name.toLowerCase().includes(mobileSearchTerm.toLowerCase()) ||
+            (product.master_barcode && product.master_barcode.includes(mobileSearchTerm)) ||
+            (product.barcode && product.barcode.includes(mobileSearchTerm));
         const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
         return matchesSearch && matchesCategory;
     });
+
+    const cartItemCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
     return (
         <div className="flex h-full gap-6 relative">
             {/* Left: Product Grid */}
             <div className="flex-1 flex flex-col gap-4 min-w-0 pt-0 overflow-hidden">
+                {/* Mobile-only Search Bar */}
+                <div className="md:hidden relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                    <input
+                        type="text"
+                        placeholder="Search products..."
+                        value={mobileSearch}
+                        onChange={(e) => setMobileSearch(e.target.value)}
+                        className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-200 focus:border-purple-500 shadow-sm"
+                    />
+                </div>
                 {/* Category Bar */}
                 <div className="bg-white p-2 border border-gray-100 rounded-none shadow-sm w-full overflow-hidden shrink-0 flex items-center gap-2">
                     <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar items-center flex-1">
@@ -489,18 +508,18 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
                 </div>
 
                 {/* Grid */}
-                <div className="flex-1 overflow-y-auto pr-2">
+                <div className="flex-1 overflow-y-auto pr-1 md:pr-2">
                     {loading ? (
                         <div className="flex justify-center items-center h-full">
                             <div className="animate-spin h-8 w-8 border-4 border-purple-500 rounded-full border-t-transparent"></div>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4">
                             {filteredProducts.map(product => (
                                 <button
                                     key={product.id}
                                     onClick={() => addToCart(product, null)}
-                                    className={`bg-white p-4 border border-gray-200 hover:border-purple-400 hover:bg-gray-50 transition-colors text-left flex flex-col h-[180px]
+                                    className={`bg-white p-3 md:p-4 border border-gray-200 hover:border-purple-400 hover:bg-gray-50 transition-colors text-left flex flex-col h-[150px] md:h-[180px]
                                         ${product.stock <= 0 ? 'opacity-60 grayscale cursor-not-allowed' : 'cursor-pointer'}
                                     `}
                                     style={{ borderRadius: '0px' }}
@@ -508,7 +527,7 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
                                 >
                                     <div className="flex-1">
                                         <div className="flex justify-between items-start">
-                                            <h3 className="font-semibold text-gray-800 line-clamp-2 leading-tight mb-1 pr-2">{product.name}</h3>
+                                            <h3 className="font-semibold text-gray-800 text-xs md:text-sm line-clamp-2 leading-tight mb-1 pr-1">{product.name}</h3>
                                             {product.size && product.size !== 'N/A' && (
                                                 <span className="shrink-0 px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded-none text-[10px] font-bold text-gray-600 uppercase">
                                                     {product.size}
@@ -519,8 +538,8 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
                                     </div>
                                     <div className="mt-auto">
                                         <div className="flex justify-between items-end">
-                                            <span className="text-lg font-bold text-purple-600">{currencySymbol}{Number(product.price).toFixed(2)}</span>
-                                            <span className={`text-xs px-2 py-1 rounded-none font-medium ${product.stock <= 0 ? 'bg-red-100 text-red-600' : 'bg-gray-100 text-gray-600'}`}>
+                                            <span className="text-base md:text-lg font-bold text-purple-600">{currencySymbol}{Number(product.price).toFixed(2)}</span>
+                                            <span className={`text-xs px-1.5 py-0.5 rounded-none font-medium ${product.stock <= 0 ? 'bg-red-100 text-red-600' : 'bg-gray-100 text-gray-600'}`}>
                                                 {product.stock} left
                                             </span>
                                         </div>
@@ -532,8 +551,8 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
                 </div>
             </div>
 
-            {/* Right: Cart Panel */}
-            <div className="w-[480px] flex flex-col bg-white rounded-none shadow-lg border border-gray-200 overflow-hidden" style={{ borderRadius: '0px' }}>
+            {/* Right: Cart Panel — hidden on mobile, shown on desktop */}
+            <div className="hidden md:flex w-[480px] flex-col bg-white rounded-none shadow-lg border border-gray-200 overflow-hidden" style={{ borderRadius: '0px' }}>
                 <div className="px-4 pt-4 pb-3 bg-gray-50 border-b border-gray-200 flex justify-between items-start gap-2">
 
                     {/* Left: Order ID + Store stacked */}
@@ -718,6 +737,171 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
                     </div>
                 </div>
             </div>
+
+            {/* ============================================
+                MOBILE ONLY: Cart FAB & Slide-up Drawer
+            ============================================ */}
+            {/* FAB: floating cart button */}
+            <button
+                onClick={() => setIsCartDrawerOpen(true)}
+                className="md:hidden fixed bottom-[72px] right-4 z-30 flex items-center gap-2 bg-green-600 hover:bg-green-700 active:bg-green-800 text-white pl-4 pr-5 py-3.5 rounded-full shadow-2xl shadow-green-900/30 transition-all"
+            >
+                <ShoppingCart size={20} />
+                {cartItemCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 flex items-center justify-center bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5">
+                        {cartItemCount}
+                    </span>
+                )}
+                <span className="text-sm font-bold">
+                    {cartItemCount === 0 ? 'Cart' : `${cartItemCount} item${cartItemCount > 1 ? 's' : ''}`}
+                </span>
+                <span className="text-sm font-bold opacity-80">· {currencySymbol}{total.toFixed(2)}</span>
+            </button>
+
+            {/* Mobile Cart Drawer (full-screen slide-up) */}
+            {isCartDrawerOpen && (
+                <div className="md:hidden fixed inset-0 z-50 flex flex-col">
+                    {/* Backdrop */}
+                    <div
+                        className="flex-1 bg-black/40 backdrop-blur-sm"
+                        onClick={() => setIsCartDrawerOpen(false)}
+                    />
+                    {/* Drawer */}
+                    <div className="bg-white flex flex-col rounded-t-3xl shadow-2xl max-h-[92vh] animate-in slide-in-from-bottom duration-300">
+                        {/* Drawer Handle */}
+                        <div className="flex justify-center pt-3 pb-1 shrink-0">
+                            <div className="w-10 h-1 bg-gray-300 rounded-full" />
+                        </div>
+                        {/* Drawer Header */}
+                        <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between shrink-0">
+                            <div className="flex items-center gap-2">
+                                <ShoppingCart size={18} className="text-purple-600" />
+                                <span className="font-bold text-gray-900">Your Order</span>
+                                {cartItemCount > 0 && (
+                                    <span className="bg-purple-100 text-purple-700 text-xs font-bold px-2 py-0.5 rounded-full">{cartItemCount} items</span>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                                {cart.length > 0 && (
+                                    <button
+                                        onClick={clearCart}
+                                        className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                )}
+                                <button
+                                    onClick={() => setIsCartDrawerOpen(false)}
+                                    className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-colors"
+                                >
+                                    <X size={18} />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Cart Items */}
+                        <div className="flex-1 overflow-y-auto p-4 space-y-2 min-h-0">
+                            {cart.length === 0 ? (
+                                <div className="h-40 flex flex-col items-center justify-center text-gray-400">
+                                    <ShoppingCart size={40} className="mb-2 opacity-40" />
+                                    <p className="text-sm">Cart is empty</p>
+                                </div>
+                            ) : (
+                                cart.map(item => (
+                                    <div
+                                        key={item.cartItemId}
+                                        onClick={() => setSelectedItemForDiscount(item)}
+                                        className="flex items-center bg-gray-50 border border-gray-100 p-3 rounded-xl cursor-pointer hover:bg-gray-100 transition-colors"
+                                    >
+                                        {/* Decrement */}
+                                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                            <button
+                                                onClick={() => updateQty(item.cartItemId, -1)}
+                                                className="w-11 h-11 flex items-center justify-center bg-white border border-gray-200 rounded-xl text-gray-600 active:bg-red-50 active:text-red-500"
+                                            >
+                                                {item.qty === 1 ? <Trash2 size={16} className="text-red-500" /> : <Minus size={16} />}
+                                            </button>
+                                            <span className="w-7 text-center text-sm font-bold">{item.qty}</span>
+                                        </div>
+                                        {/* Details */}
+                                        <div className="flex-1 min-w-0 px-3">
+                                            <p className="font-semibold text-gray-800 truncate text-sm">{item.name}</p>
+                                            {item.size && item.size !== 'N/A' && (
+                                                <span className="text-[10px] text-gray-500 font-bold uppercase bg-gray-200 px-1.5 py-0.5 rounded">{item.size}</span>
+                                            )}
+                                        </div>
+                                        {/* Price + Increment */}
+                                        <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                            <span className="text-sm font-bold text-gray-900">{currencySymbol}{calculateItemTotal(item).toFixed(2)}</span>
+                                            <button
+                                                onClick={() => updateQty(item.cartItemId, 1)}
+                                                className="w-11 h-11 flex items-center justify-center bg-white border border-gray-200 rounded-xl text-gray-600 active:bg-blue-50 active:text-blue-500"
+                                            >
+                                                <Plus size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        {/* Sticky Drawer Footer: Totals + Pay */}
+                        <div className="shrink-0 border-t border-gray-100 bg-white px-4 pt-3 pb-6 space-y-3">
+                            {/* Discount row */}
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm text-gray-500 font-medium">Discount</span>
+                                <div className="flex items-center gap-2">
+                                    <div className="flex border border-gray-200 rounded-lg overflow-hidden">
+                                        <button
+                                            onClick={() => { setDiscountType('amount'); setDiscount(0); }}
+                                            className={`px-2.5 py-1.5 text-xs font-bold transition-colors ${discountType === 'amount' ? 'bg-purple-100 text-purple-700' : 'text-gray-500'}`}
+                                        >
+                                            {currencySymbol}
+                                        </button>
+                                        <button
+                                            onClick={() => { setDiscountType('percent'); setDiscount(0); }}
+                                            className={`px-2.5 py-1.5 text-xs font-bold transition-colors border-l border-gray-200 ${discountType === 'percent' ? 'bg-purple-100 text-purple-700' : 'text-gray-500'}`}
+                                        >
+                                            %
+                                        </button>
+                                    </div>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={discount || ''}
+                                        onChange={(e) => setDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
+                                        className="w-20 text-right px-2 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:border-purple-500"
+                                        placeholder="0"
+                                    />
+                                </div>
+                            </div>
+                            {/* Total */}
+                            <div className="flex justify-between items-center">
+                                <span className="text-lg font-bold text-gray-900">Total</span>
+                                <span className="text-2xl font-bold text-gray-900">{currencySymbol}{total.toFixed(2)}</span>
+                            </div>
+                            {/* Action Buttons */}
+                            <div className="grid grid-cols-2 gap-3">
+                                <Button
+                                    variant="secondary"
+                                    className="h-14 text-base"
+                                    disabled={cart.length === 0}
+                                    onClick={() => { handleHoldOrder(); setIsCartDrawerOpen(false); }}
+                                >
+                                    <PauseCircle size={20} className="mr-2 text-orange-500" /> Hold
+                                </Button>
+                                <Button
+                                    className="h-14 text-base bg-green-600 hover:bg-green-700"
+                                    disabled={cart.length === 0}
+                                    onClick={() => { setIsCartDrawerOpen(false); handleCheckoutClick(); }}
+                                >
+                                    <Banknote size={20} className="mr-2" /> Pay
+                                </Button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <CheckoutModal
                 isOpen={isCheckoutOpen}
