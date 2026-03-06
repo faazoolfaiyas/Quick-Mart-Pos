@@ -6,7 +6,7 @@ import SalesReports from '../components/reports/SalesReports';
 import DashboardOverview from '../components/dashboard/DashboardOverview';
 import Settings from '../components/settings/Settings';
 import SalesAnalytics from '../components/pos/SalesAnalytics';
-import { Wifi, WifiOff, User, Bike, ShoppingBag, Globe, FileText, Clock, Search, Activity, Plus, Layers, Ruler, Truck, ArrowDownToLine, LineChart, ArrowLeft, TrendingUp, LayoutDashboard, Receipt, Package, BarChart3, Settings as SettingsIcon } from 'lucide-react';
+import { Wifi, WifiOff, User, Bike, ShoppingBag, Globe, FileText, Clock, Search, Activity, Plus, Layers, Ruler, Truck, ArrowDownToLine, LineChart, ArrowLeft, TrendingUp, LayoutDashboard, Receipt, Package, BarChart3, Settings as SettingsIcon, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 
 // Inventory Modals
@@ -398,8 +398,148 @@ const Home = () => {
                     </div>
                 </header>
 
+                {/* =========================================
+                    MOBILE-ONLY ACTION BARS (below header)
+                ========================================= */}
+
+                {/* Billing — Mobile action rows */}
+                {activeTab === 'billing' && (
+                    <div className="md:hidden -mt-1 mb-3 space-y-2">
+                        {/* Row 1: Quick actions */}
+                        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                            <button
+                                onClick={() => setIsHistoryOpen(true)}
+                                className="flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-700 text-xs font-bold shadow-sm shrink-0 active:bg-gray-100"
+                            >
+                                <FileText size={14} className="text-purple-500" /> Orders
+                            </button>
+                            <button
+                                onClick={() => setIsHeldOrdersOpen(true)}
+                                className="flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-700 text-xs font-bold shadow-sm shrink-0 active:bg-gray-100"
+                            >
+                                <Clock size={14} className="text-orange-500" /> Held Orders
+                            </button>
+                            <button
+                                onClick={() => setActiveTab('sales')}
+                                className="flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-700 text-xs font-bold shadow-sm shrink-0 active:bg-gray-100"
+                            >
+                                <Activity size={14} className="text-indigo-500" /> Sales
+                            </button>
+                        </div>
+                        {/* Row 2: Order Type */}
+                        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                            {[
+                                { type: 'walk-in', icon: <User size={13} />, label: 'Walk-in', active: 'bg-gray-800 text-white border-gray-800' },
+                                { type: 'uber-eats', icon: <Bike size={13} />, label: 'Uber Eats', active: 'bg-[#06C167] text-white border-[#06C167]' },
+                                { type: 'pickme', icon: <ShoppingBag size={13} />, label: 'PickMe', active: 'bg-[#FED52F] text-black border-[#FED52F]' },
+                                { type: 'online', icon: <Globe size={13} />, label: 'Online', active: 'bg-blue-600 text-white border-blue-600' },
+                            ].map(({ type, icon, label, active }) => (
+                                <button
+                                    key={type}
+                                    onClick={() => setOrderType(type)}
+                                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border shadow-sm shrink-0 transition-all ${orderType === type ? active : 'bg-white text-gray-500 border-gray-200'
+                                        }`}
+                                >
+                                    {icon} {label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Inventory — Mobile action rows */}
+                {activeTab === 'inventory' && (
+                    <div className="md:hidden -mt-1 mb-3 space-y-2">
+                        {/* Primary actions */}
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                onClick={() => { setProductToEdit(null); setIsProductModalOpen(true); }}
+                                className="flex items-center justify-center gap-2 py-2.5 bg-purple-600 text-white rounded-xl text-sm font-bold shadow-sm active:bg-purple-700"
+                            >
+                                <Plus size={16} /> Add Product
+                            </button>
+                            <button
+                                onClick={() => setIsAddStockOpen(true)}
+                                className="flex items-center justify-center gap-2 py-2.5 bg-green-600 text-white rounded-xl text-sm font-bold shadow-sm active:bg-green-700"
+                            >
+                                <ArrowDownToLine size={16} /> Receive Stock
+                            </button>
+                        </div>
+                        {/* Secondary actions */}
+                        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                            <button
+                                onClick={() => setActiveTab('stock-insights')}
+                                className="flex items-center gap-1.5 px-3 py-2 bg-white border border-purple-200 rounded-xl text-purple-600 text-xs font-bold shadow-sm shrink-0 active:bg-purple-50"
+                            >
+                                <LineChart size={14} /> Stocks
+                            </button>
+                            <button
+                                onClick={() => setIsCategoryOpen(true)}
+                                className="flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-700 text-xs font-bold shadow-sm shrink-0 active:bg-gray-100"
+                            >
+                                <Layers size={14} /> Category
+                            </button>
+                            <button
+                                onClick={() => setIsSizeOpen(true)}
+                                className="flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-700 text-xs font-bold shadow-sm shrink-0 active:bg-gray-100"
+                            >
+                                <Ruler size={14} /> Size
+                            </button>
+                            <button
+                                onClick={() => setIsSupplierOpen(true)}
+                                className="flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-200 rounded-xl text-gray-700 text-xs font-bold shadow-sm shrink-0 active:bg-gray-100"
+                            >
+                                <Truck size={14} /> Supplier
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* Stock Insights — Mobile search + export */}
+                {activeTab === 'stock-insights' && (
+                    <div className="md:hidden -mt-1 mb-3 flex gap-2">
+                        <div className="relative flex-1" ref={null}>
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
+                            <input
+                                type="text"
+                                placeholder="Filter by product..."
+                                value={insightsQuery}
+                                onChange={(e) => { setInsightsQuery(e.target.value); setInsightsDropdownOpen(true); }}
+                                onFocus={() => setInsightsDropdownOpen(true)}
+                                className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-purple-400 shadow-sm"
+                            />
+                            {insightsQuery && (
+                                <button onClick={clearInsightsSearch} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400">
+                                    <X size={14} />
+                                </button>
+                            )}
+                            {/* Dropdown */}
+                            {insightsDropdownOpen && filteredInsightsProducts.length > 0 && (
+                                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 shadow-lg rounded-xl z-50 max-h-60 overflow-y-auto">
+                                    {filteredInsightsProducts.slice(0, 20).map(p => (
+                                        <button
+                                            key={p.id}
+                                            onClick={() => selectInsightsProduct(p)}
+                                            className="w-full text-left px-4 py-2.5 hover:bg-indigo-50 text-sm text-gray-700 flex justify-between gap-2"
+                                        >
+                                            <span className="font-medium truncate">{p.name}</span>
+                                            {p.master_barcode && <span className="text-xs font-mono text-gray-400 shrink-0">{p.master_barcode}</span>}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                        <button
+                            onClick={() => window.dispatchEvent(new CustomEvent('export-stock-insights'))}
+                            className="flex items-center gap-1.5 px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-gray-700 text-xs font-bold shadow-sm shrink-0 active:bg-gray-100"
+                        >
+                            <ArrowDownToLine size={14} /> Export
+                        </button>
+                    </div>
+                )}
+
                 {/* Dynamic Content Based on Tab */}
-                <div className={` min-h-[500px] h-full ${(activeTab === 'billing' || activeTab === 'stock-insights' || activeTab === 'sales') ? '' : 'bg-white rounded-2xl shadow-sm border border-gray-100 p-6'}`}>
+                <div className={`min-h-0 h-full ${(activeTab === 'billing' || activeTab === 'stock-insights' || activeTab === 'sales') ? '' : 'bg-white rounded-2xl shadow-sm border border-gray-100 p-4 md:p-6'}`}>
                     {activeTab === 'dashboard' && <DashboardOverview onNavigate={setActiveTab} />}
                     {activeTab === 'billing' && (
                         <POSInterface

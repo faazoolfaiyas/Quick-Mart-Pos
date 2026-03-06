@@ -243,7 +243,7 @@ const OrderHistoryModal = ({ isOpen, onClose, onEditOrder, currencySymbol = '$' 
                     </div>
                 </div>
 
-                {/* Table */}
+                {/* Table \u2014 DESKTOP ONLY */}
                 <div className="overflow-y-auto flex-1 bg-white">
                     {loading ? (
                         <div className="flex flex-col items-center justify-center h-40 text-gray-400">
@@ -256,92 +256,159 @@ const OrderHistoryModal = ({ isOpen, onClose, onEditOrder, currencySymbol = '$' 
                             <p className="text-sm">No orders found matching filters.</p>
                         </div>
                     ) : (
-                        <table className="w-full text-left border-collapse">
-                            <thead className="bg-gray-50 border-b border-gray-100 sticky top-0 z-10">
-                                <tr>
-                                    <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Order ID</th>
-                                    <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Date</th>
-                                    <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Store</th>
-                                    <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Source</th>
-                                    <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Payment</th>
-                                    <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase text-right">Total</th>
-                                    <th className="px-6 py-3 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-50">
+                        <>
+                            {/* Desktop Table */}
+                            <table className="hidden md:table w-full text-left border-collapse">
+                                <thead className="bg-gray-50 border-b border-gray-100 sticky top-0 z-10">
+                                    <tr>
+                                        <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Order ID</th>
+                                        <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Date</th>
+                                        <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Store</th>
+                                        <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Source</th>
+                                        <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase">Payment</th>
+                                        <th className="px-6 py-3 text-xs font-semibold text-gray-500 uppercase text-right">Total</th>
+                                        <th className="px-6 py-3 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-50">
+                                    {filteredOrders.map(order => (
+                                        <tr
+                                            key={order.id}
+                                            onClick={() => openDetails(order)}
+                                            className="hover:bg-gray-50 cursor-pointer transition-colors group"
+                                        >
+                                            <td className="px-6 py-4 text-sm font-mono font-medium text-gray-700">
+                                                {order.id}
+                                            </td>
+                                            <td className="px-6 py-4 text-sm text-gray-600">
+                                                <div className="flex items-center gap-2">
+                                                    {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleString() : 'N/A'}
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-4 text-sm text-gray-600">
+                                                <div className="flex items-center gap-1.5 text-orange-600 bg-orange-50 px-2 py-1 rounded-md w-fit border border-orange-100">
+                                                    <Store size={12} />
+                                                    <span className="font-semibold text-xs truncate max-w-[120px]">
+                                                        {stores.find(s => s.id === order.storeId)?.name || 'Default'}
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                {getTypeBadge(order.orderType)}
+                                            </td>
+                                            <td className="px-6 py-4 text-sm text-gray-700">
+                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-100 text-xs font-medium border border-gray-200 capitalize">
+                                                    {order.paymentMethod === 'card' ? <CreditCard size={12} /> : <span className="font-serif font-black text-green-600">{currencySymbol}</span>}
+                                                    {order.paymentMethod}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 text-sm font-bold text-gray-900 text-right">
+                                                {currencySymbol}{Number(order.total).toFixed(2)}
+                                            </td>
+                                            <td className="px-6 py-4 text-right">
+                                                <div className="flex items-center justify-end gap-2 text-gray-400">
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); onEditOrder(order); }}
+                                                        className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                                        title="Edit Order"
+                                                    >
+                                                        <Edit size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            const store = stores.find(s => s.id === order.storeId);
+                                                            const storeConfig = {
+                                                                name: store?.name || storeSettings?.storeName,
+                                                                address: store?.address || storeSettings?.address,
+                                                                phone: store?.phone || storeSettings?.phone
+                                                            };
+                                                            printReceipt(order, currencySymbol, storeConfig);
+                                                        }}
+                                                        className="p-1.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
+                                                        title="Print Receipt"
+                                                    >
+                                                        <Printer size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); setOrderToDelete(order); }}
+                                                        className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                                        title="Delete Order"
+                                                    >
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                    <ChevronRight size={16} className="text-gray-300 ml-1" />
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+
+                            {/* Mobile Card List */}
+                            <div className="md:hidden divide-y divide-gray-100">
                                 {filteredOrders.map(order => (
-                                    <tr
+                                    <div
                                         key={order.id}
                                         onClick={() => openDetails(order)}
-                                        className="hover:bg-gray-50 cursor-pointer transition-colors group"
+                                        className="flex flex-col gap-2 px-4 py-3 hover:bg-gray-50 active:bg-gray-100 cursor-pointer transition-colors"
                                     >
-                                        <td className="px-6 py-4 text-sm font-mono font-medium text-gray-700">
-                                            {order.id}
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-gray-600">
-                                            <div className="flex items-center gap-2">
-                                                {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleString() : 'N/A'}
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-gray-600">
-                                            <div className="flex items-center gap-1.5 text-orange-600 bg-orange-50 px-2 py-1 rounded-md w-fit border border-orange-100">
-                                                <Store size={12} />
-                                                <span className="font-semibold text-xs truncate max-w-[120px]">
+                                        {/* Top row: ID + Total */}
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-mono text-xs font-bold text-gray-700">#{order.id}</span>
+                                            <span className="text-base font-bold text-gray-900">{currencySymbol}{Number(order.total).toFixed(2)}</span>
+                                        </div>
+                                        {/* Middle row: date */}
+                                        <div className="text-xs text-gray-500">
+                                            {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleString() : 'N/A'}
+                                        </div>
+                                        {/* Badges row */}
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            {getTypeBadge(order.orderType)}
+                                            <div className="flex items-center gap-1 text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-100">
+                                                <Store size={10} />
+                                                <span className="text-[10px] font-bold truncate max-w-[90px]">
                                                     {stores.find(s => s.id === order.storeId)?.name || 'Default'}
                                                 </span>
                                             </div>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            {getTypeBadge(order.orderType)}
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-gray-700">
-                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-100 text-xs font-medium border border-gray-200 capitalize">
-                                                {order.paymentMethod === 'card' ? <CreditCard size={12} /> : <span className="font-serif font-black text-green-600">{currencySymbol}</span>}
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-[10px] font-medium border border-gray-200 capitalize">
+                                                {order.paymentMethod === 'card' ? <CreditCard size={10} /> : <span className="font-serif font-black text-green-600 text-[9px]">{currencySymbol}</span>}
                                                 {order.paymentMethod}
                                             </span>
-                                        </td>
-                                        <td className="px-6 py-4 text-sm font-bold text-gray-900 text-right">
-                                            {currencySymbol}{Number(order.total).toFixed(2)}
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <div className="flex items-center justify-end gap-2 text-gray-400">
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); onEditOrder(order); }}
-                                                    className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                                    title="Edit Order"
-                                                >
-                                                    <Edit size={16} />
-                                                </button>
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        const store = stores.find(s => s.id === order.storeId);
-                                                        const storeConfig = {
-                                                            name: store?.name || storeSettings?.storeName,
-                                                            address: store?.address || storeSettings?.address,
-                                                            phone: store?.phone || storeSettings?.phone
-                                                        };
-                                                        printReceipt(order, currencySymbol, storeConfig);
-                                                    }}
-                                                    className="p-1.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
-                                                    title="Print Receipt"
-                                                >
-                                                    <Printer size={16} />
-                                                </button>
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); setOrderToDelete(order); }}
-                                                    className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                                                    title="Delete Order"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
-                                                <ChevronRight size={16} className="text-gray-300 ml-1" />
-                                            </div>
-                                        </td>
-                                    </tr>
+                                        </div>
+                                        {/* Action Buttons */}
+                                        <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                                            <button
+                                                onClick={() => { onEditOrder(order); }}
+                                                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 text-xs font-bold active:bg-blue-100"
+                                            >
+                                                <Edit size={12} /> Edit
+                                            </button>
+                                            <button
+                                                onClick={() => {
+                                                    const store = stores.find(s => s.id === order.storeId);
+                                                    const storeConfig = {
+                                                        name: store?.name || storeSettings?.storeName,
+                                                        address: store?.address || storeSettings?.address,
+                                                        phone: store?.phone || storeSettings?.phone
+                                                    };
+                                                    printReceipt(order, currencySymbol, storeConfig);
+                                                }}
+                                                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-50 text-purple-600 text-xs font-bold active:bg-purple-100"
+                                            >
+                                                <Printer size={12} /> Print
+                                            </button>
+                                            <button
+                                                onClick={() => setOrderToDelete(order)}
+                                                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 text-red-500 text-xs font-bold active:bg-red-100"
+                                            >
+                                                <Trash2 size={12} /> Delete
+                                            </button>
+                                        </div>
+                                    </div>
                                 ))}
-                            </tbody>
-                        </table>
+                            </div>
+                        </>
                     )}
                 </div>
 
@@ -350,6 +417,7 @@ const OrderHistoryModal = ({ isOpen, onClose, onEditOrder, currencySymbol = '$' 
                     <span>Showing {filteredOrders.length} orders</span>
                     {filteredOrders.length >= 100 && <span className="text-orange-400">Limited to last 100 records</span>}
                 </div>
+
             </div>
 
             {/* Order Detail Popup */}

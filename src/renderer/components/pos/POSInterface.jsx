@@ -744,18 +744,29 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
             {/* FAB: floating cart button */}
             <button
                 onClick={() => setIsCartDrawerOpen(true)}
-                className="md:hidden fixed bottom-[72px] right-4 z-30 flex items-center gap-2 bg-green-600 hover:bg-green-700 active:bg-green-800 text-white pl-4 pr-5 py-3.5 rounded-full shadow-2xl shadow-green-900/30 transition-all"
+                className={`md:hidden fixed bottom-[72px] right-4 z-30 flex items-center gap-2 text-white pl-4 pr-5 py-3.5 rounded-full shadow-2xl transition-all active:scale-95
+                    ${cartItemCount > 0
+                        ? 'bg-gradient-to-r from-green-500 to-green-600 shadow-green-900/30'
+                        : 'bg-gray-500 shadow-gray-900/20'
+                    }
+                `}
             >
                 <ShoppingCart size={20} />
+                {/* Pulse ring when cart has items */}
                 {cartItemCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 flex items-center justify-center bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5">
-                        {cartItemCount}
-                    </span>
+                    <>
+                        <span className="absolute inset-0 rounded-full animate-ping bg-green-400 opacity-20 pointer-events-none" />
+                        <span className="absolute -top-1.5 -right-1.5 flex items-center justify-center bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 shadow-sm">
+                            {cartItemCount}
+                        </span>
+                    </>
                 )}
                 <span className="text-sm font-bold">
                     {cartItemCount === 0 ? 'Cart' : `${cartItemCount} item${cartItemCount > 1 ? 's' : ''}`}
                 </span>
-                <span className="text-sm font-bold opacity-80">· {currencySymbol}{total.toFixed(2)}</span>
+                {cartItemCount > 0 && (
+                    <span className="text-sm font-bold opacity-90">· {currencySymbol}{total.toFixed(2)}</span>
+                )}
             </button>
 
             {/* Mobile Cart Drawer (full-screen slide-up) */}
