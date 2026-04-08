@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, CheckCircle, Banknote, CreditCard, Loader2, Store } from 'lucide-react';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
-import { runTransaction, doc, collection, serverTimestamp, addDoc } from 'firebase/firestore';
+import { runTransaction, doc, collection, serverTimestamp, addDoc, getDoc } from 'firebase/firestore';
 import { db } from '../../../db/firebase';
 import { useToast } from '../../context/ToastContext';
 import { useSettings } from '../../context/SettingsContext';
@@ -52,197 +52,260 @@ const CheckoutModal = ({ isOpen, onClose, cart, total, discount, orderType, onOr
 
         setLoading(true);
 
+        const orderItems = cart.map(item => ({
+            id: item.id,
+            name: item.name,
+            qty: item.qty,
+            price: item.price,
+            size: item.size || 'N/A',
+            batch_id: item.batch_id || null,
+            cost: item.cost || 0,
+            ...(item.customPrice !== undefined && { customPrice: item.customPrice }),
+            ...(item.discountAmount !== undefined && { discountAmount: item.discountAmount }),
+            ...(item.discountPercent !== undefined && { discountPercent: item.discountPercent })
+        }));
+
+        // 1. FORECAST ORDER ID (Fast Read)
+        let forecastedOrderId = customOrderId || editingOrderId;
+        const date = new Date();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const year = date.getFullYear();
+        const monthYear = `${month}${year}`;
+
         try {
-            const result = await runTransaction(db, async (transaction) => {
-                let orderId = customOrderId || editingOrderId;
-                let monthYear;
-                let currentCreatedAt = serverTimestamp();
-                let currentCount = 0;
-                let counterRef;
+            if (!forecastedOrderId) {
+                const counterDoc = await getDoc(doc(db, "counters", `orders_${monthYear}`));
+                const currentCount = counterDoc.exists() ? counterDoc.data().count : 0;
+                forecastedOrderId = `${monthYear}-${currentCount + 1}`;
+            }
+        } catch (err) {
+            console.warn("Could not forecast order ID", err);
+            forecastedOrderId = `${monthYear}-NEW`;
+        }
 
-                // --- 1. READS PHASE ---
+        const normalizedOrderType = String(orderType || 'walk-in').toLowerCase();
+        const commissionDocIdByType = {
+            'pickme': 'commission_pickme',
+            'uber-eats': 'commission_uber'
+        };
+        let selectedCommissionSnapshot = null;
 
-                // A. Check if Target ID exists (if changing ID)
-                if (editingOrderId && orderId !== editingOrderId) {
-                    const targetRef = doc(db, "orders", orderId);
-                    const targetDoc = await transaction.get(targetRef);
-                    if (targetDoc.exists()) {
-                        throw new Error(`Order ID ${orderId} already exists. Please use a unique ID.`);
-                    }
+        // Fetch latest commission only for new PickMe/Uber Eats orders.
+        // Existing orders keep their stored commission snapshot.
+        if (!editingOrderId && commissionDocIdByType[normalizedOrderType]) {
+            try {
+                const commissionDoc = await getDoc(doc(db, "settings", commissionDocIdByType[normalizedOrderType]));
+                if (commissionDoc.exists()) {
+                    const commissionData = commissionDoc.data();
+                    const rate = Number(commissionData.value || 0);
+                    const commissionAmount = Number(((Number(total) * rate) / 100).toFixed(2));
+                    selectedCommissionSnapshot = {
+                        platform: normalizedOrderType,
+                        type: commissionData.commissionType || 'percentage',
+                        rate,
+                        amount: commissionAmount
+                    };
                 }
+            } catch (err) {
+                console.error("Failed to load commission settings:", err);
+            }
+        }
 
-                // B. Counter logic
-                let oldOrderDoc = null;
-                if (editingOrderId) {
-                    const oldOrderRef = doc(db, "orders", editingOrderId);
-                    oldOrderDoc = await transaction.get(oldOrderRef);
-                    if (!oldOrderDoc.exists()) throw new Error("Original order not found");
-                } else {
-                    if (!customOrderId) {
-                        const date = new Date();
-                        const month = String(date.getMonth() + 1).padStart(2, '0');
-                        const year = date.getFullYear();
-                        monthYear = `${month}${year}`;
-                        counterRef = doc(db, "counters", `orders_${monthYear}`);
-                        const counterDoc = await transaction.get(counterRef);
-                        if (counterDoc.exists()) {
-                            currentCount = counterDoc.data().count || 0;
-                        }
-                    } else {
+        // 2. TRIGGER PRINT IMMEDIATELY
+        try {
+            const printData = {
+                id: forecastedOrderId,
+                orderType: orderType || 'walk-in',
+                items: orderItems,
+                subtotal: (total + (discount || 0)).toFixed(2),
+                discount: discount || 0,
+                total: total,
+                paymentMethod,
+                amountPaid: parseFloat(amountPaid) || total,
+                changeGiven: change,
+                status: 'completed',
+                createdAt: date,
+                storeId: activeStoreId || 'default',
+                ...(selectedCommissionSnapshot && { commission: selectedCommissionSnapshot }),
+                ...(referenceId && { referenceId: referenceId })
+            };
+            printReceipt(printData, currencySymbol, storeConfig);
+        } catch (printErr) {
+            console.error("Auto-print failed:", printErr);
+        }
+
+        // 3. BACKGROUND UPLOAD (Transaction without await blocking UI)
+        const backgroundUpload = async () => {
+            try {
+                await runTransaction(db, async (transaction) => {
+                    let orderId = customOrderId || editingOrderId;
+                    let txMonthYear;
+                    let currentCreatedAt = serverTimestamp();
+                    let currentCount = 0;
+                    let counterRef;
+
+                    // --- 1. READS PHASE ---
+                    if (editingOrderId && orderId !== editingOrderId) {
                         const targetRef = doc(db, "orders", orderId);
                         const targetDoc = await transaction.get(targetRef);
-                        if (targetDoc.exists()) throw new Error(`Order ID ${orderId} already exists.`);
-                        monthYear = orderId.split('-')[0] || 'manual';
-                    }
-                }
-
-                // C. Read all Stock_Batch docs referenced in the CURRENT cart
-                const batchSnapMap = new Map(); // "productId|batchId" -> snapshot
-                for (const item of cart) {
-                    if (!item.batch_id) continue;
-                    const key = `${item.id}|${item.batch_id}`;
-                    if (!batchSnapMap.has(key)) {
-                        const batchRef = doc(db, "products", item.id, "Stock_Batches", item.batch_id);
-                        const batchSnap = await transaction.get(batchRef);
-                        if (!batchSnap.exists()) {
-                            throw new Error(`Stock batch ${item.batch_id} not found.`);
+                        if (targetDoc.exists()) {
+                            throw new Error(`Order ID ${orderId} already exists. Please use a unique ID.`);
                         }
-                        batchSnapMap.set(key, batchSnap);
                     }
-                }
 
-                // D. If editing, also read old order's batch docs (to restore stock)
-                if (editingOrderId && oldOrderDoc) {
-                    const oldData = oldOrderDoc.data();
-                    monthYear = oldData.monthYear;
-                    currentCreatedAt = oldData.createdAt;
-                    for (const oldItem of (oldData.items || [])) {
-                        if (!oldItem.batch_id) continue;
-                        const key = `${oldItem.id}|${oldItem.batch_id}`;
+                    let oldOrderDoc = null;
+                    if (editingOrderId) {
+                        const oldOrderRef = doc(db, "orders", editingOrderId);
+                        oldOrderDoc = await transaction.get(oldOrderRef);
+                        if (!oldOrderDoc.exists()) throw new Error("Original order not found");
+                    } else {
+                        if (!customOrderId) {
+                            txMonthYear = monthYear;
+                            counterRef = doc(db, "counters", `orders_${txMonthYear}`);
+                            const counterDoc = await transaction.get(counterRef);
+                            if (counterDoc.exists()) {
+                                currentCount = counterDoc.data().count || 0;
+                            }
+                        } else {
+                            const targetRef = doc(db, "orders", orderId);
+                            const targetDoc = await transaction.get(targetRef);
+                            if (targetDoc.exists()) throw new Error(`Order ID ${orderId} already exists.`);
+                            txMonthYear = orderId.split('-')[0] || 'manual';
+                        }
+                    }
+
+                    const batchSnapMap = new Map();
+                    for (const item of cart) {
+                        if (!item.batch_id) continue;
+                        const key = `${item.id}|${item.batch_id}`;
                         if (!batchSnapMap.has(key)) {
-                            const batchRef = doc(db, "products", oldItem.id, "Stock_Batches", oldItem.batch_id);
+                            const batchRef = doc(db, "products", item.id, "Stock_Batches", item.batch_id);
                             const batchSnap = await transaction.get(batchRef);
-                            if (batchSnap.exists()) {
-                                batchSnapMap.set(key, batchSnap);
+                            if (!batchSnap.exists()) {
+                                throw new Error(`Stock batch ${item.batch_id} not found.`);
+                            }
+                            batchSnapMap.set(key, batchSnap);
+                        }
+                    }
+
+                    if (editingOrderId && oldOrderDoc) {
+                        const oldData = oldOrderDoc.data();
+                        txMonthYear = oldData.monthYear;
+                        currentCreatedAt = oldData.createdAt;
+                        for (const oldItem of (oldData.items || [])) {
+                            if (!oldItem.batch_id) continue;
+                            const key = `${oldItem.id}|${oldItem.batch_id}`;
+                            if (!batchSnapMap.has(key)) {
+                                const batchRef = doc(db, "products", oldItem.id, "Stock_Batches", oldItem.batch_id);
+                                const batchSnap = await transaction.get(batchRef);
+                                if (batchSnap.exists()) {
+                                    batchSnapMap.set(key, batchSnap);
+                                }
                             }
                         }
                     }
-                }
 
-                // --- 2. LOGIC PHASE ---
+                    // --- 2. LOGIC PHASE ---
+                    const batchAdjMap = new Map();
 
-                // Build adjustment map: net qty change per batch
-                const batchAdjMap = new Map(); // key -> delta (negative = deduct)
-
-                // Restore old order's stock first (if editing)
-                if (editingOrderId && oldOrderDoc) {
-                    for (const oldItem of (oldOrderDoc.data().items || [])) {
-                        if (!oldItem.batch_id) continue;
-                        const key = `${oldItem.id}|${oldItem.batch_id}`;
-                        batchAdjMap.set(key, (batchAdjMap.get(key) || 0) + oldItem.qty);
+                    if (editingOrderId && oldOrderDoc) {
+                        for (const oldItem of (oldOrderDoc.data().items || [])) {
+                            if (!oldItem.batch_id) continue;
+                            const key = `${oldItem.id}|${oldItem.batch_id}`;
+                            batchAdjMap.set(key, (batchAdjMap.get(key) || 0) + oldItem.qty);
+                        }
                     }
-                }
 
-                // Deduct new cart items
-                for (const item of cart) {
-                    if (!item.batch_id) continue;
-                    const key = `${item.id}|${item.batch_id}`;
-                    batchAdjMap.set(key, (batchAdjMap.get(key) || 0) - item.qty);
-                }
-
-                // Validate stock sufficiency
-                for (const [key, delta] of batchAdjMap) {
-                    if (delta >= 0) continue; // Restoring, no validation needed
-                    const snap = batchSnapMap.get(key);
-                    if (!snap) continue;
-                    const currentQty = snap.data().current_quantity;
-                    if (currentQty + delta < 0) {
-                        const batchId = key.split('|')[1];
-                        throw new Error(`Insufficient stock for batch ${batchId}. Available: ${currentQty}`);
+                    for (const item of cart) {
+                        if (!item.batch_id) continue;
+                        const key = `${item.id}|${item.batch_id}`;
+                        batchAdjMap.set(key, (batchAdjMap.get(key) || 0) - item.qty);
                     }
-                }
 
-                // --- 3. WRITES PHASE ---
+                    for (const [key, delta] of batchAdjMap) {
+                        if (delta >= 0) continue;
+                        const snap = batchSnapMap.get(key);
+                        if (!snap) continue;
+                        const currentQty = snap.data().current_quantity;
+                        if (currentQty + delta < 0) {
+                            const batchId = key.split('|')[1];
+                            throw new Error(`Insufficient stock for batch ${batchId}. Available: ${currentQty}`);
+                        }
+                    }
 
-                // Update counter
-                if (!editingOrderId && !customOrderId && counterRef) {
-                    transaction.set(counterRef, { count: currentCount + 1 }, { merge: true });
-                }
-                if (!editingOrderId && !customOrderId) {
-                    orderId = `${monthYear}-${currentCount + 1}`;
-                }
+                    // --- 3. WRITES PHASE ---
+                    if (!editingOrderId && !customOrderId && counterRef) {
+                        const countData = { count: currentCount + 1 };
+                        transaction.set(counterRef, countData, { merge: true });
+                        transaction.set(doc(db, 'sync_queue', `${Date.now()}_UPDATE_${counterRef.id}`), {
+                            action: 'UPDATE', path: counterRef.path, docId: counterRef.id, data: countData, timestamp: Date.now()
+                        });
+                    }
+                    if (!editingOrderId && !customOrderId) {
+                        orderId = `${txMonthYear}-${currentCount + 1}`;
+                    }
 
-                // Apply batch stock adjustments
-                for (const [key, delta] of batchAdjMap) {
-                    if (delta === 0) continue;
-                    const snap = batchSnapMap.get(key);
-                    if (!snap) continue;
-                    const [productId, batchId] = key.split('|');
-                    const batchRef = doc(db, "products", productId, "Stock_Batches", batchId);
-                    const newQty = Math.max(0, snap.data().current_quantity + delta);
-                    transaction.update(batchRef, { current_quantity: newQty });
-                }
+                    for (const [key, delta] of batchAdjMap) {
+                        if (delta === 0) continue;
+                        const snap = batchSnapMap.get(key);
+                        if (!snap) continue;
+                        const [productId, batchId] = key.split('|');
+                        const batchRef = doc(db, "products", productId, "Stock_Batches", batchId);
+                        const newQty = Math.max(0, snap.data().current_quantity + delta);
+                        const updateData = { current_quantity: newQty };
+                        transaction.update(batchRef, updateData);
+                        transaction.set(doc(db, 'sync_queue', `${Date.now()}_UPDATE_${batchId}`), {
+                            action: 'UPDATE', path: batchRef.path, docId: batchId, data: updateData, timestamp: Date.now()
+                        });
+                    }
 
-                // Delete old order if ID changed
-                if (editingOrderId && orderId !== editingOrderId) {
-                    transaction.delete(doc(db, "orders", editingOrderId));
-                }
+                    if (editingOrderId && orderId !== editingOrderId) {
+                        transaction.delete(doc(db, "orders", editingOrderId));
+                        transaction.set(doc(db, 'sync_queue', `${Date.now()}_DELETE_${editingOrderId}`), {
+                            action: 'DELETE', path: `orders/${editingOrderId}`, docId: editingOrderId, data: null, timestamp: Date.now()
+                        });
+                    }
 
-                // Save order
-                const orderRef = doc(db, "orders", orderId);
-                const orderData = {
-                    id: orderId,
-                    orderType: orderType || 'walk-in',
-                    items: cart.map(item => ({
-                        id: item.id,
-                        name: item.name,
-                        qty: item.qty,
-                        price: item.price,
-                        size: item.size || 'N/A',
-                        batch_id: item.batch_id || null,
-                        cost: item.cost || 0,
-                        ...(item.customPrice !== undefined && { customPrice: item.customPrice }),
-                        ...(item.discountAmount !== undefined && { discountAmount: item.discountAmount }),
-                        ...(item.discountPercent !== undefined && { discountPercent: item.discountPercent })
-                    })),
-                    subtotal: (total + (discount || 0)).toFixed(2),
-                    discount: discount || 0,
-                    total: total,
-                    paymentMethod,
-                    amountPaid: parseFloat(amountPaid) || total,
-                    changeGiven: change,
-                    status: 'completed',
-                    createdAt: currentCreatedAt,
-                    updatedAt: serverTimestamp(),
-                    monthYear: monthYear,
-                    storeId: activeStoreId || 'default',
-                    ...(referenceId && { referenceId: referenceId })
-                };
+                    const orderRef = doc(db, "orders", orderId);
+                    const orderData = {
+                        id: orderId,
+                        orderType: orderType || 'walk-in',
+                        items: orderItems,
+                        subtotal: (total + (discount || 0)).toFixed(2),
+                        discount: discount || 0,
+                        total: total,
+                        paymentMethod,
+                        amountPaid: parseFloat(amountPaid) || total,
+                        changeGiven: change,
+                        status: 'completed',
+                        createdAt: currentCreatedAt,
+                        updatedAt: serverTimestamp(),
+                        monthYear: txMonthYear,
+                        storeId: activeStoreId || 'default',
+                        ...(editingOrderId && oldOrderDoc?.data()?.commission && { commission: oldOrderDoc.data().commission }),
+                        ...(!editingOrderId && selectedCommissionSnapshot && { commission: selectedCommissionSnapshot }),
+                        ...(referenceId && { referenceId: referenceId })
+                    };
 
-                transaction.set(orderRef, orderData);
-                return orderData;
-            });
-
-            success(editingOrderId ? "Order updated successfully!" : "Order completed successfully!");
-
-            // Auto-print receipt
-            try {
-                if (result) {
-                    printReceipt(result, currencySymbol, storeConfig);
-                }
-            } catch (printErr) {
-                console.error("Auto-print failed:", printErr);
+                    transaction.set(orderRef, orderData);
+                    transaction.set(doc(db, 'sync_queue', `${Date.now()}_${editingOrderId ? 'UPDATE' : 'CREATE'}_${orderId}`), {
+                        action: editingOrderId ? 'UPDATE' : 'CREATE', path: orderRef.path, docId: orderId, data: orderData, timestamp: Date.now()
+                    });
+                });
+            } catch (err) {
+                console.error("Background Order Transaction Error:", err);
+                error("Background upload failed: " + (err.message || ""));
             }
+        };
 
-            onOrderComplete();
-            onClose();
+        // Fire and forget!
+        backgroundUpload();
 
-        } catch (err) {
-            console.error("Order Transaction Error:", err);
-            error(err.message || "Failed to process order");
-        } finally {
-            setLoading(false);
-        }
+        // 4. CLOSE UI IMMEDIATELY
+        success(editingOrderId ? "Order updated and printing!" : "Order completed and printing!");
+        onOrderComplete();
+        onClose();
+        setLoading(false);
     };
 
     if (!isOpen) return null;

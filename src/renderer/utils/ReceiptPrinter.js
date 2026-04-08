@@ -8,6 +8,7 @@ export const printReceipt = (order, currencySymbol = '$', storeConfig = {}) => {
     const orderDiscount = Number(order.discount || 0);
     let calculatedOriginalSubtotal = 0;
     let totalItemDiscount = 0;
+    const hidePricesForThirdParty = ['uber-eats', 'pickme', 'pick-me'].includes(String(order.orderType || '').toLowerCase());
 
     const format = (val) => Number.isInteger(Number(val)) ? val : Number(val).toFixed(2);
 
@@ -138,7 +139,7 @@ export const printReceipt = (order, currencySymbol = '$', storeConfig = {}) => {
                         <tr style="border-bottom: 1px solid #000; font-size: 10px;">
                             <th class="text-left" style="padding-bottom: 4px; width: 55%;">Item</th>
                             <th class="text-center" style="padding-bottom: 4px; width: 20%;">Qty</th>
-                            <th class="text-right" style="padding-bottom: 4px; width: 25%;">Amount</th>
+                            <th class="text-right" style="padding-bottom: 4px; width: 25%;">${hidePricesForThirdParty ? '' : 'Amount'}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -162,12 +163,14 @@ export const printReceipt = (order, currencySymbol = '$', storeConfig = {}) => {
                             <td style="padding: 4px 0; font-weight: 600;">
                                 ${item.name}
                                 ${item.size && item.size !== 'N/A' ? ` <span style="font-weight: 400; font-size: 10px;">(${item.size})</span>` : ''}
-                                ${hasDiscount ? `<div style="font-size: 9px; color: #d32f2f; font-weight: normal; margin-top: 2px;">after discount: ${formattedEffective}</div>` : ''}
+                                ${hasDiscount && !hidePricesForThirdParty ? `<div style="font-size: 9px; color: #d32f2f; font-weight: normal; margin-top: 2px;">after discount: ${formattedEffective}</div>` : ''}
                             </td>
                             <td class="text-center" style="padding: 4px 0;">
-                                ${(!hasDiscount && item.qty === 1) ? item.qty : `<span style="font-size: 10px; font-weight: normal; color: #555;">${formattedOriginal} x </span>${item.qty}`}
+                                ${hidePricesForThirdParty
+            ? item.qty
+            : ((!hasDiscount && item.qty === 1) ? item.qty : `<span style="font-size: 10px; font-weight: normal; color: #555;">${formattedOriginal} x </span>${item.qty}`)}
                             </td>
-                            <td class="text-right" style="padding: 4px 0; font-weight: 700;">${effectiveTotal.toFixed(2)}</td>
+                            <td class="text-right" style="padding: 4px 0; font-weight: 700;">${hidePricesForThirdParty ? '' : effectiveTotal.toFixed(2)}</td>
                         </tr>
                         `;
     }).join('')}
@@ -175,6 +178,7 @@ export const printReceipt = (order, currencySymbol = '$', storeConfig = {}) => {
                 </table>
             </div>
 
+            ${hidePricesForThirdParty ? '' : `
             <div class="totals-section">
                 <div class="total-row">
                     <span class="total-label">${totalItemDiscount > 0 ? `Subtotal (${currencySymbol}${format(calculatedOriginalSubtotal)} - ${currencySymbol}${format(totalItemDiscount)})` : 'Subtotal'}</span>
@@ -192,7 +196,9 @@ export const printReceipt = (order, currencySymbol = '$', storeConfig = {}) => {
                     <span class="value">${currencySymbol}${total.toFixed(2)}</span>
                 </div>
             </div>
+            `}
             
+            ${hidePricesForThirdParty ? '' : `
             <div class="payment-section">
                 <div class="payment-row">
                     <span>Payment Method</span>
@@ -207,6 +213,7 @@ export const printReceipt = (order, currencySymbol = '$', storeConfig = {}) => {
                     <span>${currencySymbol}${change.toFixed(2)}</span>
                 </div>
             </div>
+            `}
 
             <div class="footer">
                 Thank you for shopping with us!<br/>

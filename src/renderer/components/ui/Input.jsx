@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
-const Input = ({ label, id, type = 'text', error, ...props }) => {
+const Input = ({ label, id, type = 'text', error, hideToggle = false, ...props }) => {
     const [showPassword, setShowPassword] = useState(false);
     const isPassword = type === 'password';
     const inputType = isPassword ? (showPassword ? 'text' : 'password') : type;
@@ -43,7 +43,7 @@ const Input = ({ label, id, type = 'text', error, ...props }) => {
                 </label>
             )}
 
-            {isPassword && (
+            {isPassword && !hideToggle && (
                 <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2, Package, Barcode, Layers, Scale } from 'lucide-react';
-import { collection, addDoc, updateDoc, doc, serverTimestamp, getDocs, query, orderBy } from 'firebase/firestore';
+import { collection, doc, serverTimestamp, getDocs, query, orderBy } from 'firebase/firestore';
+import { addDocSync, updateDocSync } from '../../../db/syncWrapper';
 import { db } from '../../../db/firebase';
 import { useToast } from '../../context/ToastContext';
 import Input from '../ui/Input';
@@ -78,11 +79,11 @@ const ProductActionModal = ({ isOpen, onClose, productToEdit = null }) => {
 
             if (productToEdit) {
                 // Update existing
-                await updateDoc(doc(db, "products", productToEdit.id), productData);
+                await updateDocSync(doc(db, "products", productToEdit.id), productData);
                 success("Product updated successfully");
             } else {
                 // Create new
-                await addDoc(collection(db, "products"), {
+                await addDocSync(collection(db, "products"), {
                     ...productData,
                     createdAt: serverTimestamp()
                 });

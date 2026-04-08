@@ -24,6 +24,8 @@ const OrderDetailModal = ({ isOpen, onClose, order, currencySymbol = '$' }) => {
 
     const orderDiscount = Number(order.discount || 0);
     const totalCombinedDiscount = totalItemDiscount + orderDiscount;
+    const commissionAmount = Number(order.commission?.amount || 0);
+    const netAfterCommission = Number(order.total || 0) - commissionAmount;
 
     const format = (val) => Number.isInteger(Number(val)) ? val : Number(val).toFixed(2);
 
@@ -152,6 +154,18 @@ const OrderDetailModal = ({ isOpen, onClose, order, currencySymbol = '$' }) => {
                                 <span className="font-bold text-gray-900">Total</span>
                                 <span className="text-2xl font-bold text-purple-600">{currencySymbol}{Number(order.total).toFixed(2)}</span>
                             </div>
+                            {(order.orderType === 'uber-eats' || order.orderType === 'pickme') && (
+                                <>
+                                    <div className="flex justify-between text-gray-600 text-sm">
+                                        <span>Commission</span>
+                                        <span>-{currencySymbol}{commissionAmount.toFixed(2)}</span>
+                                    </div>
+                                    <div className="flex justify-between text-gray-800 text-sm font-semibold">
+                                        <span>Net After Commission</span>
+                                        <span>{currencySymbol}{netAfterCommission.toFixed(2)}</span>
+                                    </div>
+                                </>
+                            )}
                             <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-1">
                                 <div className="flex justify-between text-xs text-gray-600">
                                     <span className="flex items-center gap-1"><CreditCard size={12} /> Payment Method</span>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc, collectionGroup } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy, doc, collectionGroup } from 'firebase/firestore';
+import { deleteDocSync } from '../../../db/syncWrapper';
 import { db } from '../../../db/firebase';
 import { Edit2, Trash2, AlertCircle, Package, Printer, X, ChevronUp, ChevronDown, Bell, ArrowDownToLine } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
@@ -138,7 +139,7 @@ const StockDetailsModal = ({ product, onClose, onAddStock }) => {
         if (!window.confirm(`Are you sure you want to delete batch ${batch.stock_id}? This cannot be undone.`)) return;
 
         try {
-            await deleteDoc(doc(db, 'products', product.id, 'Stock_Batches', batch.id));
+            await deleteDocSync(doc(db, 'products', product.id, 'Stock_Batches', batch.id));
             success(`Batch ${batch.stock_id} deleted successfully.`);
         } catch (err) {
             console.error("Error deleting batch:", err);
@@ -418,6 +419,7 @@ const StockDetailsModal = ({ product, onClose, onAddStock }) => {
 // ─────────────────────────────────────────────
 const ProductList = ({ searchTerm = '', onEdit, scanTrigger = 0, onScanComplete }) => {
     const { currencySymbol } = useSettings();
+    const { error: showError } = useToast();
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [activeBatches, setActiveBatches] = useState([]);
@@ -490,9 +492,19 @@ const ProductList = ({ searchTerm = '', onEdit, scanTrigger = 0, onScanComplete 
     }, [scanTrigger]);
 
     const handleDelete = async (id) => {
-        if (window.confirm("Delete this master product? All stock batches will be orphaned.")) {
-            try { await deleteDoc(doc(db, "products", id)); }
-            catch (e) { console.error(e); }
+        const hasBatches = activeBatches.some(batch => batch.productId === id);
+        if (hasBatches) {
+            showError("This product has stock batches. Please delete all stock batches first, then try deleting the product again.");
+            return;
+        }
+
+        if (!window.confirm("Delete this master product?")) return;
+
+        try {
+            await deleteDocSync(doc(db, "products", id));
+        } catch (e) {
+            console.error(e);
+            showError("Failed to delete product.");
         }
     };
 

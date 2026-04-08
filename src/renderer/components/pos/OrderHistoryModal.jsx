@@ -90,13 +90,32 @@ const OrderHistoryModal = ({ isOpen, onClose, onEditOrder, currencySymbol = '$' 
                         if (productSnap) {
                             const currentStock = productSnap.data().stock || 0;
                             const productRef = doc(db, "products", item.id);
-                            transaction.update(productRef, { stock: currentStock + item.qty });
+                            const updateData = { stock: currentStock + item.qty };
+                            transaction.update(productRef, updateData);
+
+                            // Sync product stock update
+                            transaction.set(doc(db, 'sync_queue', `${Date.now()}_UPDATE_${item.id}_order_${order.id}`), {
+                                action: 'UPDATE',
+                                path: productRef.path,
+                                docId: item.id,
+                                data: updateData,
+                                timestamp: Date.now()
+                            });
                         }
                     }
                 }
 
                 // Delete the order
                 transaction.delete(orderRef);
+
+                // Sync order deletion
+                transaction.set(doc(db, 'sync_queue', `${Date.now()}_DELETE_${order.id}`), {
+                    action: 'DELETE',
+                    path: `orders/${order.id}`,
+                    docId: order.id,
+                    data: null,
+                    timestamp: Date.now()
+                });
             });
 
             success(`Order #${order.id} deleted ${restoreStock ? 'and stock restored ' : ''}successfully.`);

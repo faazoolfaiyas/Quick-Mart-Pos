@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, deleteDoc, updateDoc, doc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { addDocSync, updateDocSync, deleteDocSync } from '../../../db/syncWrapper';
 import { db } from '../../../db/firebase';
 import { X, Plus, Trash2, Tag, Edit2, Save } from 'lucide-react';
 import Button from '../ui/Button';
@@ -37,7 +38,7 @@ const CategoryManager = ({ isOpen, onClose }) => {
             if (editingCategory) {
                 // Update existing
                 const ref = doc(db, "categories", editingCategory.id);
-                await updateDoc(ref, {
+                await updateDocSync(ref, {
                     name: newCategory.trim(),
                     updatedAt: serverTimestamp()
                 });
@@ -45,7 +46,7 @@ const CategoryManager = ({ isOpen, onClose }) => {
                 setEditingCategory(null);
             } else {
                 // Add new
-                await addDoc(collection(db, "categories"), {
+                await addDocSync(collection(db, "categories"), {
                     name: newCategory.trim(),
                     createdAt: serverTimestamp()
                 });
@@ -73,7 +74,7 @@ const CategoryManager = ({ isOpen, onClose }) => {
     const handleDelete = async (id) => {
         if (window.confirm("Delete this category?")) {
             try {
-                await deleteDoc(doc(db, "categories", id));
+                await deleteDocSync(doc(db, "categories", id));
                 success("Category deleted");
             } catch (err) {
                 console.error("Error deleting category:", err);

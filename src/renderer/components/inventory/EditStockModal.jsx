@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Edit, Calendar, Truck, Tag, DollarSign, ArchiveRestore, CheckCircle2 } from 'lucide-react';
-import { collection, getDocs, query, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, query, orderBy, doc } from 'firebase/firestore';
+import { updateDocSync } from '../../../db/syncWrapper';
 import { db } from '../../../db/firebase';
 import { useToast } from '../../context/ToastContext';
 import Input from '../ui/Input';
@@ -74,18 +75,25 @@ const EditStockModal = ({ isOpen, onClose, batch, product }) => {
             return;
         }
 
+        const costPrice = parseFloat(formData.cost_price) || 0;
+        const sellingPrice = parseFloat(formData.selling_price) || 0;
+        if (sellingPrice < costPrice) {
+            showError("Selling price cannot be less than cost price.");
+            return;
+        }
+
         setLoading(true);
 
         try {
             const batchRef = doc(db, 'products', product.id, 'Stock_Batches', batch.id);
 
-            await updateDoc(batchRef, {
+            await updateDocSync(batchRef, {
                 mfd: formData.mfd || null,
                 exp: formData.exp || null,
                 supplier: formData.supplier,
                 size: formData.size,
-                cost_price: parseFloat(formData.cost_price) || 0,
-                selling_price: parseFloat(formData.selling_price) || 0,
+                cost_price: costPrice,
+                selling_price: sellingPrice,
                 current_quantity: parseInt(formData.current_quantity) || 0,
                 initial_quantity: parseInt(formData.initial_quantity) || 0
             });

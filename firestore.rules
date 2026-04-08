@@ -23,8 +23,8 @@ service cloud.firestore {
 
     // Connect to the 'users' collection
     match /users/{userId} {
-      // Allow read: If user is owner
-      allow read: if isOwner(userId);
+      // Allow read: Required for the Backup script to list users
+      allow read: if isAuthenticated();
 
       // Allow create: If user is authenticated, ID matches, and data is valid
       allow create: if isOwner(userId) && isValidUserData();
@@ -43,7 +43,7 @@ service cloud.firestore {
     // But CANNOT list all emails
     match /taken_emails/{email} {
       allow get: if true;
-      allow list: if false;
+      allow list: if isAuthenticated(); // Allowed for Admin backups
       allow create: if true; // Allow creation during registration
     }
 
@@ -52,51 +52,59 @@ service cloud.firestore {
     // Future: Add role-based checks (e.g. allow write: if request.auth.token.role == 'admin')
 
     match /products/{productId} {
-      allow read, write: if isAuthenticated();
+      allow read, create, update, delete: if isAuthenticated();
+      // Sub-collection rule explicitly
+      match /Stock_Batches/{batchId} {
+        allow read, create, update, delete: if isAuthenticated();
+      }
     }
 
     match /categories/{categoryId} {
-      allow read, write: if isAuthenticated();
+      allow read, create, update, delete: if isAuthenticated();
     }
 
     match /sizes/{sizeId} {
-      allow read, write: if isAuthenticated();
+      allow read, create, update, delete: if isAuthenticated();
     }
 
     match /suppliers/{supplierId} {
-      allow read, write: if isAuthenticated();
+      allow read, create, update, delete: if isAuthenticated();
     }
 
     match /orders/{orderId} {
-      allow read, create, delete: if isAuthenticated();
-      // Allow updates (e.g. for potential status changes or corrections)
-      allow update: if isAuthenticated(); 
+      allow read, create, update, delete: if isAuthenticated();
     }
 
     match /settings/{docId} {
-      allow read, write: if isAuthenticated();
+      allow read, create, update, delete: if isAuthenticated();
+    }
+
+    // Commission change audit log
+    // Needed for commission settings update history writes
+    match /commissionHistory/{historyId} {
+      allow read, create: if isAuthenticated();
+      allow update, delete: if false;
     }
     
     match /held_orders/{orderId} {
-      allow read, write: if isAuthenticated();
+      allow read, create, update, delete: if isAuthenticated();
     }
 
     match /counters/{docId} {
-      allow read, write: if isAuthenticated();
+      allow read, create, update, delete: if isAuthenticated();
     }
 
-    // Stock Batches (subcollection under products)
-    match /products/{productId}/Stock_Batches/{batchId} {
-      allow read, write: if isAuthenticated();
+    match /stores/{storeId} {
+      allow read, create, update, delete: if isAuthenticated();
+    }
+
+    match /sync_queue/{docId} {
+      allow read, create, update, delete: if isAuthenticated();
     }
 
     // Wildcard rules to support collectionGroup queries on Stock_Batches
     match /{path=**}/Stock_Batches/{batchId} {
-      allow read, write: if isAuthenticated();
-    }
-
-    match /stores/{storeId} {
-      allow read, write: if isAuthenticated();
+      allow read, create, update, delete: if isAuthenticated();
     }
 
     // Default deny for all other collections

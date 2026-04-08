@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, orderBy, onSnapshot, deleteDoc, doc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc } from 'firebase/firestore';
+import { deleteDocSync } from '../../../db/syncWrapper';
 import { db } from '../../../db/firebase';
 import { X, Clock, Trash2, RefreshCw, ShoppingCart } from 'lucide-react';
 import Button from '../ui/Button';
@@ -32,7 +33,7 @@ const HeldOrdersModal = ({ isOpen, onClose, onRestore }) => {
     const handleDelete = async (orderId) => {
         if (window.confirm("Discard this held order?")) {
             try {
-                await deleteDoc(doc(db, "held_orders", orderId));
+                await deleteDocSync(doc(db, "held_orders", orderId));
                 success("Held order discarded");
             } catch (err) {
                 console.error("Error deleting held order:", err);
@@ -44,7 +45,7 @@ const HeldOrdersModal = ({ isOpen, onClose, onRestore }) => {
     const handleRestore = async (order) => {
         try {
             onRestore(order.items);
-            await deleteDoc(doc(db, "held_orders", order.id));
+            await deleteDocSync(doc(db, "held_orders", order.id));
             success("Order restored to cart");
             onClose();
         } catch (err) {

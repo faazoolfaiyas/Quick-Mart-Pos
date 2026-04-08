@@ -135,6 +135,7 @@ const SalesAnalytics = () => {
         let totalGrossSales = 0; // Gross Sales (before discounts)
         let totalDiscount = 0;
         let totalCost = 0;
+        let totalCommission = 0;
 
         const sourceMap = {};
         const paymentMap = {};
@@ -148,6 +149,7 @@ const SalesAnalytics = () => {
 
             totalRevenue += orderTotal;
             totalDiscount += orderDiscount;
+            totalCommission += Number(order.commission?.amount || 0);
             // Gross Sales is Total Revenue + Discount
             totalGrossSales += (orderTotal + orderDiscount);
 
@@ -214,7 +216,7 @@ const SalesAnalytics = () => {
         const averageOrderValue = totalOrders > 0 ? (totalRevenue / totalOrders) : 0;
 
         // Net Profit Calculation (Revenue - COGS)
-        const netProfit = totalRevenue - totalCost;
+        const netProfit = totalRevenue - totalCost - totalCommission;
 
         // Growth % Calculation
         let salesGrowth = 0;
@@ -232,6 +234,7 @@ const SalesAnalytics = () => {
             salesGrowth,
             totalRevenue,
             totalDiscount,
+            totalCommission,
             trendData,
             sourceData,
             paymentData,

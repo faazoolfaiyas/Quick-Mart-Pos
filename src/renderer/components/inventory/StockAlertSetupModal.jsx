@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Bell } from 'lucide-react';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
+import { updateDocSync } from '../../../db/syncWrapper';
 import { db } from '../../../db/firebase';
 import { useToast } from '../../context/ToastContext';
 import Button from '../ui/Button';
@@ -53,7 +54,7 @@ const StockAlertSetupModal = ({ isOpen, onClose, product, batches }) => {
             });
 
             const productRef = doc(db, 'products', product.id);
-            await updateDoc(productRef, {
+            await updateDocSync(productRef, {
                 sizeAlerts: payload
             });
 

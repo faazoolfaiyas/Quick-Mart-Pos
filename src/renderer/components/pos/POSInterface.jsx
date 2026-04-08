@@ -1,3 +1,4 @@
+import { addDocSync } from "../../../db/syncWrapper";
 import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, orderBy, doc, addDoc, serverTimestamp, collectionGroup, where } from 'firebase/firestore';
 import { db } from '../../../db/firebase';
@@ -18,7 +19,7 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
     const [cart, setCart] = useState([]);
     const [selectedCategory, setSelectedCategory] = useState('All');
     const [activeBatches, setActiveBatches] = useState([]);
-    const [sizePickerTarget, setSizePickerTarget] = useState(null); // { product, sizes, batches }
+    const [sizePickerTarget, setSizePickerTarget] = useState(null); // { product, optionGroups }
     // Mobile cart drawer state
     const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
     // Mobile-only search state
@@ -164,7 +165,7 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
 
         try {
             const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
-            await addDoc(collection(db, "held_orders"), {
+            await addDocSync(collection(db, "held_orders"), {
                 items: cart,
                 subtotal: subtotal,
                 total: subtotal,
@@ -326,13 +327,37 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
             return;
         }
 
-        // Find distinct active sizes for this product
+        // Find active batches for this product
         const activeBatchesForProduct = (product.batches || []).filter(b => (b.current_quantity || 0) > 0);
         const distinctSizes = [...new Set(activeBatchesForProduct.map(b => b.size || 'N/A').filter(Boolean))];
+        const distinctPrices = [...new Set(activeBatchesForProduct.map(b => Number(b.selling_price || 0).toFixed(2)))];
 
-        if (distinctSizes.length > 1) {
-            // Multiple sizes — show picker
-            setSizePickerTarget({ product, distinctSizes, activeBatchesForProduct });
+        // Show picker when there are multiple size options OR multiple active selling prices.
+        // If only one active price exists, no price picker is needed.
+        if (distinctSizes.length > 1 || distinctPrices.length > 1) {
+            const optionMap = new Map();
+
+            activeBatchesForProduct.forEach((b) => {
+                const size = b.size || 'N/A';
+                const price = Number(b.selling_price || 0);
+                const key = `${size}__${price.toFixed(2)}`;
+
+                if (!optionMap.has(key)) {
+                    optionMap.set(key, { key, size, price, batches: [], stock: 0 });
+                }
+
+                const group = optionMap.get(key);
+                group.batches.push(b);
+                group.stock += Number(b.current_quantity || 0);
+            });
+
+            const optionGroups = Array.from(optionMap.values()).sort((a, b) => {
+                // Show lower price first, then size name
+                if (a.price !== b.price) return a.price - b.price;
+                return a.size.localeCompare(b.size);
+            });
+
+            setSizePickerTarget({ product, optionGroups });
             return;
         }
 
@@ -355,20 +380,17 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
             const key = parseInt(e.key);
             if (!isNaN(key) && key >= 1 && key <= 9) {
                 const index = key - 1;
-                if (index < sizePickerTarget.distinctSizes.length) {
+                if (index < sizePickerTarget.optionGroups.length) {
                     e.preventDefault();
                     e.stopPropagation();
-                    const selectedSize = sizePickerTarget.distinctSizes[index];
-
-                    const sizeBatches = sizePickerTarget.activeBatchesForProduct.filter(b => (b.size || 'N/A') === selectedSize);
-                    const sizeStock = sizeBatches.reduce((sum, b) => sum + (b.current_quantity || 0), 0);
-                    const fifoPrice = sizeBatches.sort((a, b) => (a.exp || '9999').localeCompare(b.exp || '9999'))[0]?.selling_price;
+                    const selectedOption = sizePickerTarget.optionGroups[index];
+                    const optionBatches = [...selectedOption.batches].sort((a, b) => (a.exp || '9999').localeCompare(b.exp || '9999'));
 
                     const filteredProduct = {
                         ...sizePickerTarget.product,
-                        batches: sizeBatches.sort((a, b) => (a.exp || '9999').localeCompare(b.exp || '9999')),
-                        stock: sizeStock,
-                        price: fifoPrice
+                        batches: optionBatches,
+                        stock: selectedOption.stock,
+                        price: selectedOption.price
                     };
                     setSizePickerTarget(null);
                     setSearchTerm(''); // Clear the search bar
@@ -997,7 +1019,7 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
                         <div className="p-5 border-b border-gray-100 flex justify-between items-center">
                             <div>
-                                <h3 className="font-bold text-gray-900 text-base">Select Size</h3>
+                                <h3 className="font-bold text-gray-900 text-base">Select Variant</h3>
                                 <p className="text-xs text-gray-500 mt-0.5">{sizePickerTarget.product.name}</p>
                             </div>
                             <button onClick={() => setSizePickerTarget(null)} className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
@@ -1005,19 +1027,16 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
                             </button>
                         </div>
                         <div className="p-4 space-y-2">
-                            {sizePickerTarget.distinctSizes.map((size, index) => {
-                                const sizeBatches = sizePickerTarget.activeBatchesForProduct.filter(b => (b.size || 'N/A') === size);
-                                const sizeStock = sizeBatches.reduce((sum, b) => sum + (b.current_quantity || 0), 0);
-                                const fifoPrice = sizeBatches.sort((a, b) => (a.exp || '9999').localeCompare(b.exp || '9999'))[0]?.selling_price;
+                            {sizePickerTarget.optionGroups.map((option, index) => {
                                 return (
                                     <button
-                                        key={size}
+                                        key={option.key}
                                         onClick={() => {
                                             const filteredProduct = {
                                                 ...sizePickerTarget.product,
-                                                batches: sizeBatches.sort((a, b) => (a.exp || '9999').localeCompare(b.exp || '9999')),
-                                                stock: sizeStock,
-                                                price: fifoPrice
+                                                batches: [...option.batches].sort((a, b) => (a.exp || '9999').localeCompare(b.exp || '9999')),
+                                                stock: option.stock,
+                                                price: option.price
                                             };
                                             setSizePickerTarget(null);
                                             addToCartResolved(filteredProduct, null);
@@ -1031,11 +1050,13 @@ const POSInterface = ({ orderType, isHistoryOpen, setIsHistoryOpen, isHeldOrders
                                                     {index + 1}
                                                 </span>
                                             )}
-                                            <span className="text-sm font-bold text-gray-800 group-hover:text-purple-800">{size}</span>
+                                            <span className="text-sm font-bold text-gray-800 group-hover:text-purple-800">
+                                                {option.size !== 'N/A' ? option.size : 'Default'} - {currencySymbol}{Number(option.price).toFixed(2)}
+                                            </span>
                                         </div>
                                         <div className="text-right">
-                                            <div className="text-sm font-bold text-purple-600">{currencySymbol}{Number(fifoPrice).toFixed(2)}</div>
-                                            <div className="text-xs text-gray-400">{sizeStock} in stock</div>
+                                            <div className="text-sm font-bold text-purple-600">{currencySymbol}{Number(option.price).toFixed(2)}</div>
+                                            <div className="text-xs text-gray-400">{option.stock} in stock</div>
                                         </div>
                                     </button>
                                 );

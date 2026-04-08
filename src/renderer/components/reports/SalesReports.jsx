@@ -11,6 +11,8 @@ const SalesReports = () => {
     const [loading, setLoading] = useState(true);
     const [stats, setStats] = useState({
         totalRevenue: 0,
+        totalCommission: 0,
+        netRevenue: 0,
         totalOrders: 0,
         averageOrderValue: 0
     });
@@ -42,11 +44,15 @@ const SalesReports = () => {
     const processData = (data) => {
         // 1. Calculate KPI Stats
         const totalRevenue = data.reduce((sum, order) => sum + (order.total || 0), 0);
+        const totalCommission = data.reduce((sum, order) => sum + Number(order.commission?.amount || 0), 0);
+        const netRevenue = totalRevenue - totalCommission;
         const totalOrders = data.length;
-        const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+        const averageOrderValue = totalOrders > 0 ? netRevenue / totalOrders : 0;
 
         setStats({
             totalRevenue,
+            totalCommission,
+            netRevenue,
             totalOrders,
             averageOrderValue
         });
@@ -62,7 +68,8 @@ const SalesReports = () => {
             if (!dailySales[dateStr]) {
                 dailySales[dateStr] = { date: dateStr, sales: 0, orders: 0 };
             }
-            dailySales[dateStr].sales += order.total || 0;
+            const netOrderAmount = Number(order.total || 0) - Number(order.commission?.amount || 0);
+            dailySales[dateStr].sales += netOrderAmount;
             dailySales[dateStr].orders += 1;
         });
 
@@ -98,8 +105,9 @@ const SalesReports = () => {
                     </div>
                     <h3 className="text-gray-500 text-sm font-medium">Total Revenue</h3>
                     <p className="text-2xl font-bold text-gray-900 mt-1">
-                        {currencySymbol}{stats.totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {currencySymbol}{stats.netRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
+                    <p className="text-xs text-gray-400 mt-1">After commission deductions</p>
                 </div>
 
                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, deleteDoc, updateDoc, doc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { addDocSync, updateDocSync, deleteDocSync } from '../../../db/syncWrapper';
 import { db } from '../../../db/firebase';
 import { X, Plus, Trash2, Truck, Phone, MapPin, MessageCircle, Edit2, Save } from 'lucide-react';
 import Button from '../ui/Button';
@@ -46,7 +47,7 @@ const SupplierManager = ({ isOpen, onClose }) => {
             if (editingSupplier) {
                 // Update
                 const ref = doc(db, "suppliers", editingSupplier.id);
-                await updateDoc(ref, {
+                await updateDocSync(ref, {
                     ...formData,
                     updatedAt: serverTimestamp()
                 });
@@ -54,7 +55,7 @@ const SupplierManager = ({ isOpen, onClose }) => {
                 setEditingSupplier(null);
             } else {
                 // Add
-                await addDoc(collection(db, "suppliers"), {
+                await addDocSync(collection(db, "suppliers"), {
                     ...formData,
                     createdAt: serverTimestamp()
                 });
@@ -86,7 +87,7 @@ const SupplierManager = ({ isOpen, onClose }) => {
     const handleDelete = async (id) => {
         if (window.confirm("Delete this supplier?")) {
             try {
-                await deleteDoc(doc(db, "suppliers", id));
+                await deleteDocSync(doc(db, "suppliers", id));
                 success("Supplier deleted");
             } catch (err) {
                 console.error("Error deleting supplier:", err);

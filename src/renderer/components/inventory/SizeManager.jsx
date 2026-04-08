@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, deleteDoc, updateDoc, doc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { addDocSync, updateDocSync, deleteDocSync } from '../../../db/syncWrapper';
 import { db } from '../../../db/firebase';
 import { X, Plus, Trash2, Ruler, Edit2, Save } from 'lucide-react';
 import Button from '../ui/Button';
@@ -37,7 +38,7 @@ const SizeManager = ({ isOpen, onClose }) => {
             if (editingSize) {
                 // Update
                 const ref = doc(db, "sizes", editingSize.id);
-                await updateDoc(ref, {
+                await updateDocSync(ref, {
                     name: newSize.trim(),
                     updatedAt: serverTimestamp()
                 });
@@ -45,7 +46,7 @@ const SizeManager = ({ isOpen, onClose }) => {
                 setEditingSize(null);
             } else {
                 // Add
-                await addDoc(collection(db, "sizes"), {
+                await addDocSync(collection(db, "sizes"), {
                     name: newSize.trim(),
                     createdAt: serverTimestamp()
                 });
@@ -73,7 +74,7 @@ const SizeManager = ({ isOpen, onClose }) => {
     const handleDelete = async (id) => {
         if (window.confirm("Delete this size?")) {
             try {
-                await deleteDoc(doc(db, "sizes", id));
+                await deleteDocSync(doc(db, "sizes", id));
                 success("Size deleted");
             } catch (err) {
                 console.error("Error deleting size:", err);

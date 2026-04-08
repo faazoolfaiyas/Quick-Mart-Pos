@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createUserWithEmailAndPassword, updateProfile, fetchSignInMethodsForEmail } from 'firebase/auth';
-import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { setDocSync } from '../../../db/syncWrapper';
 import { auth, db } from '../../../db/firebase';
 import Input from '../ui/Input';
 import Button from '../ui/Button';
@@ -160,7 +161,7 @@ const RegisterForm = ({ onSwitch }) => {
             });
 
             // Store user details in Firestore
-            await setDoc(doc(db, "users", userCredential.user.uid), {
+            await setDocSync(doc(db, "users", userCredential.user.uid), {
                 uid: userCredential.user.uid,
                 name: name,
                 email: email,
@@ -170,7 +171,7 @@ const RegisterForm = ({ onSwitch }) => {
             });
 
             // Mark email as taken
-            await setDoc(doc(db, "taken_emails", email.toLowerCase()), {
+            await setDocSync(doc(db, "taken_emails", email.toLowerCase()), {
                 uid: userCredential.user.uid,
                 createdAt: serverTimestamp()
             });

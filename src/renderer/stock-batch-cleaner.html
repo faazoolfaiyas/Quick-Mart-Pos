@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Temporary Stock Batch Cleaner</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f5f7fb;
+      color: #1f2937;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    input, button {
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      padding: 0 10px;
+      font-size: 14px;
+    }
+    input {
+      min-width: 280px;
+      flex: 1;
+    }
+    button {
+      cursor: pointer;
+      background: #fff;
+    }
+    button.primary {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: white;
+    }
+    button.danger {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: white;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      border-bottom: 1px solid #f0f2f5;
+      text-align: left;
+      padding: 10px 8px;
+      vertical-align: top;
+    }
+    th {
+      background: #f9fafb;
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .status {
+      font-size: 12px;
+      color: #4b5563;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      border-radius: 999px;
+      padding: 2px 8px;
+      border: 1px solid;
+    }
+    .badge.orphan {
+      color: #b91c1c;
+      border-color: #fecaca;
+      background: #fef2f2;
+    }
+    .scroll {
+      max-height: 70vh;
+      overflow: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h2 style="margin: 0 0 10px;">Temporary Stock Batch Cleaner</h2>
+      <p style="margin: 0 0 12px; color: #6b7280;">
+        Search and delete abandoned/orphan stock batches (where parent product does not exist).
+      </p>
+      <div class="row" style="margin-bottom: 8px;">
+        <input id="email" placeholder="Admin email" />
+        <input id="password" type="password" placeholder="Password" />
+        <button id="btnLogin" class="primary">Login</button>
+        <button id="btnLogout">Logout</button>
+      </div>
+      <div class="row">
+        <button id="btnLoad" class="primary">Load All Batches</button>
+        <button id="btnRefreshOrphans">Refresh Orphan Check</button>
+        <button id="btnShowOrphans">Show Orphans Only</button>
+        <button id="btnShowAll">Show All</button>
+        <input id="search" placeholder="Search by stock_id, productId, supplier, size..." />
+        <button id="btnDeleteFiltered" class="danger">Delete Filtered</button>
+      </div>
+      <p id="status" class="status" style="margin-top: 10px;">Ready.</p>
+    </div>
+
+    <div class="card">
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 150px;">Stock ID</th>
+              <th style="width: 130px;">Product ID</th>
+              <th style="width: 110px;">Supplier</th>
+              <th style="width: 80px;">Size</th>
+              <th style="width: 90px;">Cost</th>
+              <th style="width: 90px;">Selling</th>
+              <th style="width: 80px;">Qty</th>
+              <th style="width: 110px;">Status</th>
+              <th style="width: 120px;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, collectionGroup, getDocs, doc, getDoc, deleteDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD_Q3-gWrfsB60dz0is23ATDaogFdbhPs4",
+      authDomain: "quick-mart-pos.firebaseapp.com",
+      projectId: "quick-mart-pos",
+      storageBucket: "quick-mart-pos.firebasestorage.app",
+      messagingSenderId: "1044729923153",
+      appId: "1:1044729923153:web:77e4ad7e478c31c3475a70",
+      measurementId: "G-NRMQMCYR14"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const el = {
+      email: document.getElementById("email"),
+      password: document.getElementById("password"),
+      btnLogin: document.getElementById("btnLogin"),
+      btnLogout: document.getElementById("btnLogout"),
+      btnLoad: document.getElementById("btnLoad"),
+      btnRefreshOrphans: document.getElementById("btnRefreshOrphans"),
+      btnShowOrphans: document.getElementById("btnShowOrphans"),
+      btnShowAll: document.getElementById("btnShowAll"),
+      btnDeleteFiltered: document.getElementById("btnDeleteFiltered"),
+      search: document.getElementById("search"),
+      rows: document.getElementById("rows"),
+      status: document.getElementById("status"),
+    };
+
+    let allRows = [];
+    let showOrphansOnly = false;
+
+    const setStatus = (msg) => {
+      el.status.textContent = msg;
+    };
+
+    const requireAuth = () => {
+      if (!auth.currentUser) {
+        setStatus("Please login first.");
+        return false;
+      }
+      return true;
+    };
+
+    const safeLower = (v) => String(v || "").toLowerCase();
+
+    const filteredRows = () => {
+      const q = safeLower(el.search.value.trim());
+      return allRows.filter((r) => {
+        if (showOrphansOnly && !r.isOrphan) return false;
+        if (!q) return true;
+        return (
+          safeLower(r.stock_id).includes(q) ||
+          safeLower(r.productId).includes(q) ||
+          safeLower(r.supplier).includes(q) ||
+          safeLower(r.size).includes(q)
+        );
+      });
+    };
+
+    const render = () => {
+      const rows = filteredRows();
+      el.rows.innerHTML = "";
+      rows.forEach((r) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${r.stock_id || "-"}</td>
+          <td><code>${r.productId}</code></td>
+          <td>${r.supplier || "-"}</td>
+          <td>${r.size || "-"}</td>
+          <td>${Number(r.cost_price || 0).toFixed(2)}</td>
+          <td>${Number(r.selling_price || 0).toFixed(2)}</td>
+          <td>${Number(r.current_quantity || 0)}</td>
+          <td>${r.isOrphan ? '<span class="badge orphan">ORPHAN</span>' : ""}</td>
+          <td><button data-delete="${r.refPath}" class="danger">Delete</button></td>
+        `;
+        el.rows.appendChild(tr);
+      });
+
+      const orphanCount = allRows.filter(r => r.isOrphan).length;
+      setStatus(`Loaded: ${allRows.length} | Orphans: ${orphanCount} | Visible: ${rows.length}`);
+    };
+
+    const loadBatches = async () => {
+      if (!requireAuth()) return;
+      try {
+        setStatus("Loading stock batches...");
+        const snap = await getDocs(collectionGroup(db, "Stock_Batches"));
+        allRows = snap.docs.map((d) => {
+          const data = d.data();
+          const productId = d.ref.parent.parent ? d.ref.parent.parent.id : "";
+          return {
+            refPath: d.ref.path,
+            productId,
+            stock_id: data.stock_id || d.id,
+            supplier: data.supplier || "",
+            size: data.size || "N/A",
+            cost_price: Number(data.cost_price || 0),
+            selling_price: Number(data.selling_price || 0),
+            current_quantity: Number(data.current_quantity || 0),
+            isOrphan: false,
+          };
+        });
+        await markOrphans();
+        render();
+      } catch (e) {
+        console.error(e);
+        setStatus("Failed to load stock batches.");
+      }
+    };
+
+    const markOrphans = async () => {
+      if (!requireAuth()) return;
+      if (!allRows.length) return;
+      setStatus("Checking orphan status...");
+
+      const uniqueProductIds = [...new Set(allRows.map(r => r.productId).filter(Boolean))];
+      const existsMap = new Map();
+
+      for (const pid of uniqueProductIds) {
+        const pDoc = await getDoc(doc(db, "products", pid));
+        existsMap.set(pid, pDoc.exists());
+      }
+
+      allRows = allRows.map((r) => ({
+        ...r,
+        isOrphan: !existsMap.get(r.productId)
+      }));
+    };
+
+    const deleteByRefPath = async (refPath) => {
+      if (!requireAuth()) return;
+      if (!confirm("Delete this stock batch permanently?")) return;
+      try {
+        await deleteDoc(doc(db, refPath));
+        allRows = allRows.filter(r => r.refPath !== refPath);
+        render();
+      } catch (e) {
+        console.error(e);
+        alert("Failed to delete batch.");
+      }
+    };
+
+    const deleteFiltered = async () => {
+      if (!requireAuth()) return;
+      const rows = filteredRows();
+      if (!rows.length) return;
+      if (!confirm(`Delete ${rows.length} visible batch(es)? This cannot be undone.`)) return;
+
+      setStatus(`Deleting ${rows.length} batches...`);
+      for (const r of rows) {
+        try {
+          await deleteDoc(doc(db, r.refPath));
+        } catch (e) {
+          console.error("Delete failed:", r.refPath, e);
+        }
+      }
+
+      const toRemove = new Set(rows.map(r => r.refPath));
+      allRows = allRows.filter(r => !toRemove.has(r.refPath));
+      render();
+    };
+
+    el.btnLogin.addEventListener("click", async () => {
+      try {
+        if (!el.email.value || !el.password.value) {
+          setStatus("Enter email and password.");
+          return;
+        }
+        await signInWithEmailAndPassword(auth, el.email.value.trim(), el.password.value);
+      } catch (e) {
+        console.error(e);
+        setStatus(`Login failed: ${e.message}`);
+      }
+    });
+
+    el.btnLogout.addEventListener("click", async () => {
+      try {
+        await signOut(auth);
+      } catch (e) {
+        console.error(e);
+      }
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        setStatus(`Logged in as ${user.email}`);
+      } else {
+        setStatus("Not logged in. Please login.");
+        allRows = [];
+        render();
+      }
+    });
+
+    el.btnLoad.addEventListener("click", loadBatches);
+    el.btnRefreshOrphans.addEventListener("click", async () => {
+      await markOrphans();
+      render();
+    });
+    el.btnShowOrphans.addEventListener("click", () => {
+      showOrphansOnly = true;
+      render();
+    });
+    el.btnShowAll.addEventListener("click", () => {
+      showOrphansOnly = false;
+      render();
+    });
+    el.search.addEventListener("input", render);
+    el.btnDeleteFiltered.addEventListener("click", deleteFiltered);
+
+    el.rows.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-delete]");
+      if (!btn) return;
+      await deleteByRefPath(btn.getAttribute("data-delete"));
+    });
+  </script>
+</body>
+</html>
